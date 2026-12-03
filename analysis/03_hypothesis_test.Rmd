@@ -14,6 +14,7 @@ output:
 knitr::opts_chunk$set(echo = TRUE)
 
 library(tidyverse)
+library(survey)
 
 nhanes_clean <- readRDS(
   here::here("analysis/data/processed/nhanes_preprocessed.rds")
@@ -45,7 +46,7 @@ Furthermore, an interaction between waist circumference and
 sex will be examined to determine whether this association
 differs between men and women.
 
-# Hypotheses
+## Hypotheses
 
 **Primary hypothesis: adjusted association**
 
@@ -331,5 +332,517 @@ table(analysis_data$DMDEDUC2, useNA = "ifany")
 colSums(is.na(analysis_data[selected_vars]))
 ```
 
+**Interpretation**
 
+All categorical variables were successfully recoded.
+All categories are represented in the analysis dataset,
+and no additional missing values were introduced.
+
+## Final preparation
+
+The distribution of serum cotinine was examined to assess
+whether a transformation would be appropriate.
+
+```{r}
+summary(analysis_data$LBXCOT)
+
+ggplot(analysis_data, aes(x = LBXCOT)) +
+  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
+  labs(
+    title = "Distribution of serum cotinine",
+    x = "Serum cotinine (ng/mL)",
+    y = "Count"
+  ) +
+  theme_minimal()
+```
+
+Since NHANES uses a complex sampling design, the available
+survey design variables were identified before fitting
+the statistical models.
+
+```{r}
+names(analysis_data)[
+  grepl("^WT|^SDMV", names(analysis_data))
+]
+```
+
+Serum cotinine showed a strongly right-skewed distribution.
+A natural logarithmic transformation was applied to reduce
+the skewness and allow a potentially more appropriate
+functional relationship with HbA1c.
+
+```{r}
+analysis_data <- analysis_data %>%
+  mutate(log_cotinine = log(LBXCOT))
+
+ggplot(analysis_data, aes(x = log_cotinine)) +
+  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
+  labs(
+    title = "Distribution of log-transformed serum cotinine",
+    x = "Log serum cotinine",
+    y = "Count"
+  ) +
+  theme_minimal()
+```
+
+**Interpretation**
+
+The log transformation reduced the extreme right-skewness
+of serum cotinine. A large peak remained at the lowest
+concentration, likely reflecting measurements below the
+limit of detection.
+
+Log-transformed serum cotinine was retained for the
+subsequent regression analysis.
+
+According to the NHANES 2021–2023 documentation,
+phlebotomy weights (WTPH2YR) are recommended for analyses
+involving blood measurements such as HbA1c and serum cotinine.
+
+The sampling weights, strata and primary sampling units
+were therefore selected to account for the complex
+survey design.
+
+```{r}
+survey_vars <- c("WTPH2YR_GHB_L", "SDMVSTRA", "SDMVPSU")
+
+colSums(is.na(analysis_data[survey_vars]))
+
+sum(analysis_data$WTPH2YR_GHB_L <= 0, na.rm = TRUE)
+```
+
+**Interpretation**
+
+The phlebotomy weight from the glycohemoglobin data file
+(WTPH2YR_GHB_L) was selected.
+
+All 5,219 participants had valid sampling weights and
+complete survey design information. No additional
+participants were excluded.
+
+# Descriptive analysis
+
+The characteristics of the analysis population were
+summarised by sex. The descriptive statistics are
+unweighted and describe the observed study sample.
+
+```{r}
+analysis_data %>%
+  group_by(RIAGENDR) %>%
+  summarise(
+    n = n(),
+    mean_age = mean(RIDAGEYR),
+    mean_BMI = mean(BMXBMI),
+    mean_waist = mean(BMXWAIST),
+    mean_HbA1c = mean(LBXGH),
+    median_cotinine = median(LBXCOT)
+  ) %>%
+  mutate(across(where(is.numeric), ~ round(.x, 2)))
+```
+
+The unadjusted association between waist circumference
+and HbA1c was visualised separately for men and women.
+
+```{r}
+ggplot(analysis_data,
+       aes(x = BMXWAIST, y = LBXGH, color = RIAGENDR)) +
+  geom_point(alpha = 0.15) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(
+    title = "Association between waist circumference and HbA1c",
+    x = "Waist circumference (cm)",
+    y = "HbA1c (%)",
+    color = "Sex"
+  ) +
+  theme_minimal()
+```
+
+**Interpretation**
+
+Men had a higher mean waist circumference and slightly
+higher mean HbA1c levels than women, despite having a
+lower mean BMI.
+
+The scatterplot suggests a positive unadjusted association
+between waist circumference and HbA1c in both sexes.
+The regression lines largely overlap.
+
+Further statistical analysis is required to determine
+whether this association remains after adjustment for
+the selected covariates and whether it differs by sex.
+
+# Statistical analysis
+
+## Statistical approach
+
+Multiple linear regression was selected because HbA1c
+is a continuous outcome variable.
+
+Three models were fitted:
+
+- Model 1: unadjusted association between waist
+  circumference and HbA1c.
+- Model 2: association adjusted for age, BMI,
+  race/ethnicity, log-transformed serum cotinine,
+  educational attainment and sex.
+- Model 3: adjusted model including an interaction
+  between waist circumference and sex.
+
+The complex NHANES sampling design was accounted for
+using survey-weighted linear regression.
+
+A significance level of 0.05 was used.
+
+```{r}
+summary(nhanes_clean$WTPH2YR_GHB_L)
+
+colSums(is.na(analysis_data[survey_vars]))
+
+sum(analysis_data$WTPH2YR_GHB_L <= 0, na.rm = TRUE)
+```
+
+## Survey design
+
+The survey design provided 15 degrees of freedom.
+The default residual degrees of freedom were insufficient
+for hypothesis testing in the interaction model.
+
+Therefore, the survey design degrees of freedom were used
+consistently for hypothesis testing across all three models.
+This approach retains the survey weights, stratification
+and clustering.
+
+```{r}
+survey_data <- nhanes_clean %>%
+  filter(
+    !is.na(WTPH2YR_GHB_L),
+    WTPH2YR_GHB_L > 0
+  )
+
+nhanes_design <- svydesign(
+  ids = ~SDMVPSU,
+  strata = ~SDMVSTRA,
+  weights = ~WTPH2YR_GHB_L,
+  nest = TRUE,
+  data = survey_data
+)
+
+analysis_design <- subset(
+  nhanes_design,
+  SEQN %in% analysis_data$SEQN
+)
+
+# Use the prepared variables from the analysis dataset
+analysis_design$variables <- analysis_data[
+  match(analysis_design$variables$SEQN, analysis_data$SEQN),
+]
+
+# Verify the number of participants
+nrow(analysis_design$variables)
+```
+
+## Regression models
+
+### Model 1: Unadjusted association
+
+```{r}
+model1 <- svyglm(
+  LBXGH ~ BMXWAIST,
+  design = analysis_design
+)
+
+summary(model1, df.resid = degf(analysis_design))
+```
+
+### Model 2: Adjusted association
+
+```{r}
+model2 <- svyglm(
+  LBXGH ~ BMXWAIST + RIDAGEYR + BMXBMI +
+    RIDRETH3 + log_cotinine + DMDEDUC2 + RIAGENDR,
+  design = analysis_design
+)
+
+summary(model2, df.resid = degf(analysis_design))
+```
+
+### Model 3: Interaction with sex
+
+```{r}
+model3 <- svyglm(
+  LBXGH ~ BMXWAIST * RIAGENDR + RIDAGEYR +
+    BMXBMI + RIDRETH3 + log_cotinine + DMDEDUC2,
+  design = analysis_design
+)
+
+summary(model3, df.resid = degf(analysis_design))
+```
+
+```{r}
+# Survey design degrees of freedom
+degf(analysis_design)
+
+# Residual degrees of freedom
+model1$df.residual
+model2$df.residual
+model3$df.residual
+```
+
+## Regression results
+
+The regression coefficients, 95% confidence intervals and
+p-values were extracted for the main explanatory variable
+and the interaction term.
+
+Confidence intervals were calculated using the same survey
+design degrees of freedom as the hypothesis tests.
+
+```{r}
+df <- degf(analysis_design)
+
+results <- bind_rows(
+  as.data.frame(coef(summary(model1, df.resid = df))) %>%
+    rownames_to_column("term") %>%
+    filter(term == "BMXWAIST") %>%
+    mutate(model = "Model 1: Unadjusted"),
+
+  as.data.frame(coef(summary(model2, df.resid = df))) %>%
+    rownames_to_column("term") %>%
+    filter(term == "BMXWAIST") %>%
+    mutate(model = "Model 2: Adjusted"),
+
+  as.data.frame(coef(summary(model3, df.resid = df))) %>%
+    rownames_to_column("term") %>%
+    filter(term == "BMXWAIST:RIAGENDRFemale") %>%
+    mutate(model = "Model 3: Interaction")
+)
+
+results <- results %>%
+  mutate(
+    CI_lower = Estimate - qt(0.975, df) * `Std. Error`,
+    CI_upper = Estimate + qt(0.975, df) * `Std. Error`
+  ) %>%
+  select(
+    model, term, Estimate, CI_lower, CI_upper,
+    p_value = `Pr(>|t|)`
+  )
+
+results
+```
+
+### Interpretation
+
+In the unadjusted model, waist circumference was positively
+associated with HbA1c (β = 0.0161, p < 0.001).
+
+After adjustment for age, BMI, race/ethnicity, serum
+cotinine, educational attainment and sex, the association
+remained statistically significant (β = 0.0202,
+95% CI: 0.0100–0.0304, p < 0.001).
+
+A 10 cm higher waist circumference was associated with
+an estimated 0.202 percentage point higher HbA1c,
+holding the other variables constant.
+
+The interaction between waist circumference and sex
+was not statistically significant (β = 0.0006,
+p = 0.833). Therefore, there was no statistical evidence
+that the association differed between men and women.
+
+## Model diagnostics
+
+Model diagnostics were performed on the full interaction
+model to assess the suitability of the linear regression
+approach.
+
+Residual plots were used to assess linearity, constant
+variance and deviations from normality. Multicollinearity
+was also assessed, with particular attention to BMI and
+waist circumference.
+
+```{r}
+par(mfrow = c(1, 2))
+
+# Residuals versus fitted values
+plot(
+  fitted(model3),
+  residuals(model3, type = "response"),
+  xlab = "Fitted values",
+  ylab = "Residuals",
+  main = "Residuals vs fitted",
+  pch = 16,
+  col = adjustcolor("steelblue", alpha.f = 0.2)
+)
+
+abline(h = 0, col = "red", lty = 2)
+
+# Normal Q-Q plot
+qqnorm(
+  residuals(model3, type = "response"),
+  main = "Normal Q-Q plot"
+)
+
+qqline(
+  residuals(model3, type = "response"),
+  col = "red"
+)
+
+par(mfrow = c(1, 1))
+```
+
+The residuals versus fitted values plot showed non-constant
+variance, indicating heteroscedasticity. The Q-Q plot
+revealed a clear deviation from normality, particularly
+in the upper tail of the distribution.
+
+The linear regression approach was retained because
+survey-weighted regression provides design-based robust
+standard errors and allows a direct interpretation of
+HbA1c in percentage points.
+
+Nevertheless, these deviations and potential model
+misspecification should be considered when interpreting
+the results.
+
+### Multicollinearity
+
+BMI and waist circumference are related anthropometric
+measurements. Their correlation was assessed to identify
+potential multicollinearity.
+
+Variance inflation factors (VIFs) were calculated to
+evaluate multicollinearity among the explanatory variables.
+
+```{r}
+# Assess multicollinearity using an ordinary linear model
+vif_model <- lm(
+  formula(model2),
+  data = analysis_data
+)
+
+car::vif(vif_model)
+```
+
+**Interpretation**
+
+BMI and waist circumference showed a strong positive Pearson
+correlation (r = 0.895).
+
+The VIF values for waist circumference (7.93) and BMI (7.62)
+indicated substantial multicollinearity. The remaining
+variables showed no substantial multicollinearity.
+
+BMI was retained in the main regression models because
+adjustment for BMI is part of the research question.
+However, an additional model without BMI was fitted to
+assess the sensitivity of the results to its inclusion.
+
+## Sensitivity analysis
+
+Given the strong correlation between BMI and waist
+circumference, an additional survey-weighted regression
+model was fitted without BMI.
+
+The estimated association between waist circumference
+and HbA1c was compared with that of the fully adjusted
+model to assess the influence of BMI adjustment.
+
+```{r}
+model_no_BMI <- svyglm(
+  LBXGH ~ BMXWAIST + RIDAGEYR + RIDRETH3 +
+    log_cotinine + DMDEDUC2 + RIAGENDR,
+  design = analysis_design
+)
+
+summary(model_no_BMI, df.resid = degf(analysis_design))
+```
+
+```{r}
+coef(model2)["BMXWAIST"]
+coef(model_no_BMI)["BMXWAIST"]
+```
+
+**Interpretation**
+
+After removing BMI from the adjusted model, the regression
+coefficient for waist circumference decreased from 0.0202
+to 0.0132, corresponding to a reduction of approximately
+34.5%.
+
+The association remained positive, although its magnitude
+was sensitive to BMI adjustment.
+
+The model including BMI was retained as the main model
+because it directly addresses the research question.
+
+# Visualization of regression results
+
+A coefficient plot was generated to visualize the estimated
+associations and their 95% confidence intervals across the
+three main regression models.
+
+```{r}
+ggplot(results, aes(x = Estimate * 10, y = model)) +
+  geom_vline(xintercept = 0, linetype = "dashed",
+             color = "grey50") +
+  geom_errorbar(
+    aes(xmin = CI_lower * 10, xmax = CI_upper * 10),
+    width = 0.15,
+    orientation = "y",
+    color = "steelblue"
+  ) +
+  geom_point(size = 3, color = "steelblue") +
+  labs(
+    title = "Summary of regression results",
+    x = "Estimated HbA1c difference per 10 cm (percentage points)",
+    y = NULL
+  ) +
+  theme_minimal()
+```
+
+# Conclusion
+
+Waist circumference was positively associated with HbA1c
+levels in adults, both before and after adjustment for
+age, BMI, race/ethnicity, serum cotinine, educational
+attainment and sex.
+
+In the fully adjusted model, a 10 cm greater waist
+circumference was associated with an estimated increase
+of 0.202 percentage points in HbA1c (p = 0.000742).
+
+The interaction between waist circumference and sex
+was not statistically significant (p = 0.833).
+Therefore, there was no evidence that the association
+differed between men and women.
+
+The sensitivity analysis showed that the association
+remained positive after removing BMI, although its
+magnitude decreased.
+
+## Limitations
+
+- The cross-sectional nature of the NHANES data does not
+  allow causal conclusions.
+
+- Complete-case analysis may have introduced selection
+  bias due to the exclusion of participants with missing
+  values.
+
+- Strong multicollinearity between BMI and waist
+  circumference may have reduced the precision of the
+  regression estimates.
+
+- Residual plots indicated heteroscedasticity and
+  deviations from normality. Survey-weighted regression
+  provides design-based standard errors, but potential
+  model misspecification remains a limitation.
+
+- The limited survey design degrees of freedom restricted
+  statistical inference. Survey design degrees of freedom
+  were used instead of the default residual degrees of
+  freedom for hypothesis testing.
+
+- Residual confounding by variables not included in the
+  regression models cannot be excluded.
 
