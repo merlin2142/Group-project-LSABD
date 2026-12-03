@@ -16,18 +16,22 @@ knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
 
 nhanes_clean <- readRDS(
-  here::here("data", "processed", "nhanes_preprocessed.rds")
+  here::here("analysis/data/processed/nhanes_preprocessed.rds")
 )
 ```
 
-## Research question
+```{r}
+dim(nhanes_clean)
+```
+
+# Research question
 
 Is waist circumference associated with HbA1c levels in adults
 after adjusting for age, BMI, race/ethnicity, serum cotinine
 levels and educational attainment, and does this association
 differ between men and women?
 
-### Explanation
+## Explanation
 
 Waist circumference and BMI are both anthropometric measures
 related to body composition. However, waist circumference
@@ -41,7 +45,7 @@ Furthermore, an interaction between waist circumference and
 sex will be examined to determine whether this association
 differs between men and women.
 
-### Hypotheses
+# Hypotheses
 
 **Primary hypothesis: adjusted association**
 
@@ -56,4 +60,42 @@ differs between men and women.
   HbA1c does not differ between men and women.
 - H1: The association between waist circumference and
   HbA1c differs between men and women.
+  
+# Variable selection
 
+The following variables were selected to investigate the
+association between waist circumference and HbA1c.
+
+| Variable | NHANES code | Variable type | Role |
+|---|---|---|---|
+| HbA1c (%) | LBXGH | Continuous | Outcome |
+| Waist circumference (cm) | BMXWAIST | Continuous | Main explanatory variable |
+| Age (years) | RIDAGEYR | Continuous | Covariate |
+| BMI (kg/m²) | BMXBMI | Continuous | Covariate |
+| Race/ethnicity | RIDRETH3 | Nominal categorical | Covariate |
+| Serum cotinine (ng/mL) | LBXCOT | Continuous | Covariate |
+| Educational attainment | DMDEDUC2 | Ordinal categorical | Covariate |
+| Sex | RIAGENDR | Binary categorical | Covariate and effect modifier |
+
+Age, BMI, race/ethnicity, serum cotinine and educational
+attainment were selected as potential confounding variables.
+
+Sex was included both as a covariate and as a potential
+effect modifier.
+
+Serum cotinine was used as a biomarker of recent nicotine
+exposure rather than a direct measure of smoking status.
+
+```{r}
+selected_vars <- c(
+  "LBXGH", "BMXWAIST", "RIDAGEYR", "BMXBMI",
+  "RIDRETH3", "LBXCOT", "DMDEDUC2", "RIAGENDR"
+)
+
+# Check whether all selected variables are available
+all(selected_vars %in% names(nhanes_clean))
+
+# Inspect the variable types
+str(nhanes_clean[selected_vars])
+```
+```
