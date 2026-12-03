@@ -1,0 +1,634 @@
+---
+title: "LSABD group project – Part 3: feature selection for the multiple testing study"
+author: "Group PG 5"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    code_folding: hide
+---
+
+<!--
+PURPOSE  Narrow down which lab and exam features are usable for the multiple testing study
+         (Part 3), with criteria that do NOT depend on the group labels (assignment rule).
+         The result is a decision sheet in plain language, so the group can pick the
+         features by hand before any test is run.
+INPUT    NHANES data + codebook from data/raw/ (or, if they are not there, from analysis/), and,
+         if 02_preprocessing has been knitted, its output nhanes_preprocessed.rds
+         (in data/processed/ or analysis/data/processed/): the features are then screened on
+         the preprocessed values, including the mean blood pressure made in 02.
+OUTPUT   analysis/04_feature_selection_decisions.csv   decision sheet: edit the `keep` column (yes/no)
+         results/tables/tab_04_feature_screening.csv        every criterion per feature
+         results/figures/fig_04_selection_*                 screening figures
+NEXT     04_multiple_testing.Rmd reads the features with keep = "yes".
+PLUG AND PLAY  Also runs on the raw data alone, so it works whatever the state of 02. Change the
+         thresholds in the `settings` chunk and re-knit; decisions already made by hand in
+         04_feature_selection_decisions.csv are kept.
+-->
+
+```{r setup, include = FALSE}
+source(here::here("R", "utils.R"))   # paths, loaders, save_figure()
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, dpi = 150)
+
+# House style (style guide: teal + amber). utils.R does not define these colours yet,
+# so they are set here; if utils.R gets them later, those are used instead.
+if (!exists("lsabd")) {
+  lsabd <- list(teal = "#0F7C80", amber = "#D8901A", text = "#22313F", muted = "#5E6B78",
+                grid = "#E3EAEA", na = "#C9D1D6", font = "sans")
+  theme_set(theme_minimal(base_size = 11) +
+              theme(plot.title = element_text(face = "bold", colour = lsabd$text),
+                    plot.subtitle = element_text(colour = lsabd$muted),
+                    axis.text = element_text(colour = lsabd$text),
+                    panel.grid.minor = element_blank(),
+                    plot.background = element_rect(fill = "white", colour = NA)))
+}
+```
+
+# Settings
+
+All choices of this screening in one place. Every threshold is applied without looking at
+the groups that Part 3 will compare.
+
+```{r settings}
+settings <- list(
+  max_pct_missing      = 20,  # % missing in the analysis population; above = subsample panel or not measured
+  max_pct_below_lod    = 50,  # % below the limit of detection; above = mostly substitute values
+  check_pct_below_lod  = 25,  # between this and the maximum: usable, but flagged for a closer look
+  max_pct_mode         = 90,  # % of participants sharing one value; above = (nearly) constant
+  min_distinct         = 10,  # fewer distinct values = not a continuous measurement
+  correlated_rho       = 0.90,# |Spearman rho| above this: noted as "strongly correlated" (information only)
+  sex_ratio            = 2    # median men / women above this (or below 1/this) = strongly sex-specific
+)
+
+# Features that may define the groups of the contrast. Our research question is about waist
+# circumference and HbA1c, so the Part 3 contrast will probably be built from one of these
+# (e.g. central obesity, diabetes range). A feature that defines the groups cannot be tested
+# between them. Edit this list once the contrast is chosen.
+contrast_related <- c("BMXWT", "BMXBMI", "BMXWAIST", "BMXHIP", "BMXARMC",   # body size
+                      "LBXGH", "LBXSGL", "LBXGLU", "LBXIN")                 # blood sugar
+
+# The same measurement recorded twice, decided by meaning, not by correlation. Only the one
+# on the right is tested; testing both would count one result twice.
+same_measurement <- c(
+  # the three blood pressure readings: 02_preprocessing averages them, only the mean is tested
+  BPXOSY1 = "mean_SBP", BPXOSY2 = "mean_SBP", BPXOSY3 = "mean_SBP",
+  BPXODI1 = "mean_DBP", BPXODI2 = "mean_DBP", BPXODI3 = "mean_DBP",
+  BPXOPLS1 = "mean_pulse", BPXOPLS2 = "mean_pulse", BPXOPLS3 = "mean_pulse",
+  LBXSCH = "LBXTC",                            # total cholesterol, measured again in the biochemistry panel
+  LBDRF7SI = "LBDRFO"                          # red cell folate: sum of the measured forms vs. the total assay
+)
+
+# The decision sheet the group edits by hand
+selection_file <- here::here("analysis", "04_feature_selection_decisions.csv")
+```
+
+# Data and population
+
+```{r data}
+# Raw data: data/raw/ as in the README; otherwise the copies in analysis/
+for (f in c("raw_data", "raw_codebook")) {
+  if (!file.exists(paths[[f]])) paths[[f]] <- here::here("analysis", basename(paths[[f]]))
+}
+nhanes   <- load_raw_data()
+codebook <- load_codebook()
+
+# Population: examined, aged 20 or older, not pregnant (the population of our research
+# question). Taken from the raw numeric codes, because 02 turns these codes into factors.
+population_ids <- nhanes %>%
+  filter(RIDSTATR == 2, RIDAGEYR >= 20, is.na(RIDEXPRG) | RIDEXPRG != 1) %>%
+  pull(SEQN)
+population <- nhanes %>% filter(SEQN %in% population_ids)
+
+# Output of 02_preprocessing, when it has been knitted. Knitting saves it next to the Rmd
+# (analysis/data/processed/), running it from the project root in data/processed/.
+preprocessed_file <- c(here::here("data", "processed", "nhanes_preprocessed.rds"),
+                       here::here("analysis", "data", "processed", "nhanes_preprocessed.rds"))
+preprocessed_file <- preprocessed_file[file.exists(preprocessed_file)][1]
+
+if (!is.na(preprocessed_file)) {
+  preprocessed <- readRDS(preprocessed_file)
+  rows <- match(population$SEQN, preprocessed$SEQN)
+  # measurements: use the preprocessed values (special codes recoded, unit copies removed);
+  # sex, age and the LOD comment codes stay as raw numeric codes
+  measured <- codebook$variable[codebook$component %in% c("Examination", "Laboratory") &
+                                  !str_detect(codebook$label, regex("comment|cmt|comt", ignore_case = TRUE))]
+  for (v in intersect(c(measured, "mean_SBP", "mean_DBP", "mean_pulse"), names(preprocessed))) {
+    population[[v]] <- preprocessed[[v]][rows]
+  }
+  kept_by_02  <- names(preprocessed)
+  data_source <- sprintf("the preprocessed data of 02_preprocessing (`%s`)",
+                         str_remove(preprocessed_file, fixed(paste0(here::here(), "/"))))
+} else {
+  kept_by_02  <- names(nhanes)
+  data_source <- "the raw data (02_preprocessing has not been knitted yet)"
+}
+
+# Mean of the three blood pressure readings, made exactly as in 02_preprocessing
+# (only computed here when the 02 output is not available)
+mean_of <- function(cols) na_if(rowMeans(select(population, all_of(cols)), na.rm = TRUE), NaN)
+if (!"mean_SBP" %in% names(population))   population$mean_SBP   <- mean_of(c("BPXOSY1", "BPXOSY2", "BPXOSY3"))
+if (!"mean_DBP" %in% names(population))   population$mean_DBP   <- mean_of(c("BPXODI1", "BPXODI2", "BPXODI3"))
+if (!"mean_pulse" %in% names(population)) population$mean_pulse <- mean_of(c("BPXOPLS1", "BPXOPLS2", "BPXOPLS3"))
+```
+
+The screening uses **`r format(nrow(population), big.mark = " ")` participants** (examined,
+aged 20 or older, not pregnant) and `r data_source`.
+
+# Plain-language names
+
+NHANES labels are short and technical. Every feature gets a readable name, a unit and a
+domain (what it tells about the body), so the decision can be made without the codebook.
+
+```{r readable}
+# Labels that are hard to read as they are
+readable_override <- c(
+  BPXOSY1 = "Systolic blood pressure, reading 1", BPXOSY2 = "Systolic blood pressure, reading 2",
+  BPXOSY3 = "Systolic blood pressure, reading 3", BPXODI1 = "Diastolic blood pressure, reading 1",
+  BPXODI2 = "Diastolic blood pressure, reading 2", BPXODI3 = "Diastolic blood pressure, reading 3",
+  BPXOPLS1 = "Pulse, reading 1", BPXOPLS2 = "Pulse, reading 2", BPXOPLS3 = "Pulse, reading 3",
+  mean_SBP = "Systolic blood pressure (mean of 3 readings)",
+  mean_DBP = "Diastolic blood pressure (mean of 3 readings)",
+  mean_pulse = "Pulse (mean of 3 readings)",
+  BMXWT = "Weight", BMXHT = "Height", BMXBMI = "Body mass index (BMI)", BMXWAIST = "Waist circumference",
+  BMXHIP = "Hip circumference", BMXARMC = "Arm circumference", BMXARML = "Upper arm length",
+  BMXLEG = "Upper leg length", LBXBFOA = "PFOA, branched",
+  LBXVAPN = "Alpha-pinene, blood", LBXVEA = "Ethyl acetate, blood", LBXVMIK = "Methyl isobutyl ketone, blood",
+  LBXVOX = "o-Xylene, blood", LBXVXY = "m-/p-Xylene, blood",
+  URDACT = "Albumin-to-creatinine ratio, urine", URXUMA = "Albumin, urine", URXUCR = "Creatinine, urine",
+  LBXAGP = "Alpha-1-acid glycoprotein (inflammation)",
+  LBXBA = "Butyrylcholinesterase activity", LBXCH = "Butyrylcholinesterase concentration",
+  LBDHDD = "HDL cholesterol", LBXTLG = "Triglycerides (fasting)",
+  LBDLDL = "LDL cholesterol (Friedewald)", LBDLDLM = "LDL cholesterol (Martin-Hopkins)",
+  LBDLDLN = "LDL cholesterol (NIH equation 2)", LBXTC = "Total cholesterol",
+  LBXWBCSI = "White blood cell count", LBXLYPCT = "Lymphocytes, % of white cells",
+  LBXMOPCT = "Monocytes, % of white cells", LBXNEPCT = "Neutrophils, % of white cells",
+  LBXEOPCT = "Eosinophils, % of white cells", LBXBAPCT = "Basophils, % of white cells",
+  LBDLYMNO = "Lymphocyte count", LBDMONO = "Monocyte count", LBDNENO = "Neutrophil count",
+  LBDEONO = "Eosinophil count", LBXRBCSI = "Red blood cell count", LBXMCVSI = "Mean red cell volume (MCV)",
+  LBXMC = "Mean cell hemoglobin concentration (MCHC)", LBXMCHSI = "Mean cell hemoglobin (MCH)",
+  LBXRDW = "Red cell distribution width (RDW)", LBXMPSI = "Mean platelet volume",
+  LBXNRBC = "Nucleated red blood cells",
+  LBXCOT = "Cotinine (nicotine breakdown product)", LBXHCOT = "Hydroxycotinine (nicotine breakdown product)",
+  LBXPAN = "Alpha-linolenic acid (omega-3)", LBXPPE = "EPA (omega-3)", LBXPHA = "DHA (omega-3)",
+  LBXPD3 = "Docosapentaenoic acid (omega-3)", LBXPNL = "Linoleic acid (omega-6)",
+  LBXPRA = "Arachidonic acid (omega-6)", LBXPLG = "Gamma-linolenic acid (omega-6)",
+  LBXPGH = "Dihomo-gamma-linolenic acid (omega-6)", LBXPD6 = "Docosapentaenoic acid (omega-6)",
+  LBXPTA = "Docosatetraenoic acid (omega-6)", LBXPED = "Eicosadienoic acid (omega-6)",
+  LBXPOL = "Oleic acid (omega-9)", LBXP1E = "Eicosenoic acid (omega-9)", LBXPNR = "Nervonic acid (omega-9)",
+  LBXPPL = "Palmitoleic acid (omega-7)", LBXPMR = "Myristic acid (saturated)",
+  LBXPPM = "Palmitic acid (saturated)", LBXPST = "Stearic acid (saturated)",
+  LBXP1A = "Arachidic acid (saturated)", LBXPDA = "Behenic acid (saturated)",
+  LBXP1G = "Lignoceric acid (saturated)",
+  LBXFER = "Ferritin (iron stores)", LBDRFO = "Folate in red blood cells",
+  LBDRF7SI = "Folate in red blood cells, sum of forms", LBXRF1SI = "5-methyl-THF, red blood cells",
+  LBXRF2SI = "Folic acid, red blood cells", LBXRF3SI = "5-formyl-THF, red blood cells",
+  LBXRF4SI = "Tetrahydrofolate, red blood cells", LBXRF5SI = "5,10-methenyl-THF, red blood cells",
+  LBXRF6SI = "MeFox (folate breakdown), red blood cells",
+  LBXGH = "HbA1c (glycated hemoglobin)", LBXHSCRP = "C-reactive protein (CRP)", LBXIN = "Insulin (fasting)",
+  LBXBPB = "Lead, blood", LBXBCD = "Cadmium, blood", LBXTHG = "Mercury, blood (total)",
+  LBXBSE = "Selenium, blood", LBXBMN = "Manganese, blood", LBXIHG = "Mercury, blood (inorganic)",
+  LBXBGM = "Mercury, blood (methyl)", LBXGLU = "Glucose (fasting)",
+  LBDFOTSI = "Folate in serum", LBXSF1SI = "5-methyl-THF, serum", LBXSF2SI = "Folic acid, serum",
+  LBXSF3SI = "5-formyl-THF, serum", LBXSF4SI = "Tetrahydrofolate, serum",
+  LBXSF5SI = "5,10-methenyl-THF, serum", LBXSF6SI = "MeFox (folate breakdown), serum",
+  LBX17H = "17-hydroxyprogesterone", LBXAMH = "Anti-Mullerian hormone (AMH)",
+  LBXDHE = "DHEA sulfate (DHEAS)", LBXES1 = "Estrone sulfate", LBXFSH = "Follicle-stimulating hormone (FSH)",
+  LBXLUH = "Luteinizing hormone (LH)", LBXSHBG = "Sex hormone-binding globulin (SHBG)",
+  LBXTST = "Testosterone", LBXSATSI = "ALT (liver enzyme)", LBXSAL = "Albumin, serum",
+  LBXSAPSI = "Alkaline phosphatase (ALP)", LBXSASSI = "AST (liver enzyme)", LBXSC3SI = "Bicarbonate",
+  LBXSBU = "Blood urea nitrogen (BUN)", LBXSCK = "Creatine kinase (CK, muscle)",
+  LBXSCR = "Creatinine, serum", LBXSGB = "Globulin", LBXSGL = "Glucose, serum (non-fasting)",
+  LBXSGTSI = "GGT (liver enzyme)", LBXSIR = "Iron, serum", LBXSLDSI = "LDH (lactate dehydrogenase)",
+  LBXSOSSI = "Osmolality", LBXSTB = "Bilirubin, total", LBXSCA = "Calcium", LBXSCH = "Total cholesterol (biochemistry panel)",
+  LBXSTP = "Total protein", LBXSTR = "Triglycerides (non-fasting)", LBXSUA = "Uric acid",
+  LBXTFR = "Transferrin receptor (iron need)", LBXVIDMS = "Vitamin D, total (25-OH D2 + D3)",
+  LBXVD2MS = "Vitamin D2 (25-OH D2)", LBXVD3MS = "Vitamin D3 (25-OH D3)", LBXVE3MS = "Vitamin D3, epimer",
+  LBXMFOS = "PFOS, branched (Sm-PFOS)", LBXNFOS = "PFOS, linear", LBXNFOA = "PFOA, linear",
+  LBXMPAH = "Me-PFOSA-AcOH (PFAS)", LBXVME = "MTBE, blood"
+)
+
+# Domains: what a feature tells about the body (by NHANES file, refined per variable)
+domain_by_file <- c(
+  BPXO_L = "Blood pressure", BMX_L = "Body size", ALB_CR_L = "Kidney and urine",
+  AGP_L = "Inflammation", HSCRP_L = "Inflammation", BCHE_L = "Liver and proteins",
+  HDL_L = "Lipids", TRIGLY_L = "Lipids", TCHOL_L = "Lipids", CBC_L = "Blood cells",
+  COT_L = "Exposure: tobacco", FAR_L = "Fatty acids", FERTIN_L = "Vitamins and iron",
+  TFR_L = "Vitamins and iron", FOLATE_L = "Vitamins and iron", FFMR_L = "Vitamins and iron",
+  FOLFMS_L = "Vitamins and iron", VID_L = "Vitamins and iron", GHB_L = "Blood sugar",
+  GLU_L = "Blood sugar", INS_L = "Blood sugar", PBCD_L = "Exposure: metals",
+  IHGEM_L = "Exposure: metals", PFAS_L = "Exposure: PFAS", VOCWB_L = "Exposure: solvents (VOCs)",
+  TST_L = "Hormones", BIOPRO_L = "Liver and proteins", FASTQX_L = "Technical"
+)
+domain_override <- c(
+  LBXSBU = "Kidney and urine", LBXSCR = "Kidney and urine", LBXSUA = "Kidney and urine",
+  LBXSC3SI = "Electrolytes and minerals", LBXSCLSI = "Electrolytes and minerals",
+  LBXSKSI = "Electrolytes and minerals", LBXSNASI = "Electrolytes and minerals",
+  LBXSCA = "Electrolytes and minerals", LBXSPH = "Electrolytes and minerals",
+  LBXMAGN = "Electrolytes and minerals", LBXSOSSI = "Electrolytes and minerals",
+  LBXSGL = "Blood sugar", LBXSCH = "Lipids", LBXSTR = "Lipids",
+  LBXSIR = "Vitamins and iron", LBXSCK = "Liver and proteins"
+)
+
+make_readable <- function(variable, label) {
+  base <- str_trim(str_remove(label, "\\s*\\([^()]*\\)\\s*$"))          # drop the unit
+  base <- str_replace_all(base, c(", refrigerated serum" = "", ", refrig serum" = "",
+                                  "^Blood (.*)" = "\\1, blood"))
+  base <- paste0(toupper(substr(base, 1, 1)), substr(base, 2, nchar(base)))
+  if_else(variable %in% names(readable_override), unname(readable_override[variable]), base)
+}
+```
+
+# Screening
+
+## Step by step
+
+Each step removes features for one reason. The order matters only for the counts: a feature
+is reported under the first reason that applies.
+
+```{r classify}
+# Link each laboratory comment code (below the limit of detection, LOD) to its measurement:
+# the nearest preceding measurement in the same NHANES file.
+# the blood pressure means made in 02 are added as features of the blood pressure file
+derived <- tibble(variable  = c("mean_SBP", "mean_DBP", "mean_pulse"),
+                  label     = c("Mean systolic blood pressure (mm Hg)", "Mean diastolic blood pressure (mm Hg)",
+                                "Mean pulse (beats/min)"),
+                  file      = "BPXO_L", component = "Examination")
+kept_by_02 <- union(kept_by_02, derived$variable)
+
+var_table <- bind_rows(codebook, derived) %>%
+  mutate(
+    position    = row_number(),
+    is_comment  = str_detect(label, regex("comment|cmt|comt", ignore_case = TRUE)),
+    is_design   = str_detect(variable, "^WT") | variable %in% c("SEQN", "SDDSRVYR", "SDMVSTRA", "SDMVPSU"),
+    base_label  = str_trim(str_remove(label, "\\s*\\([^()]*\\)\\s*$")),
+    unit        = str_match(label, "\\(([^()]*)\\)\\s*$")[, 2]
+  )
+
+lod_codes <- var_table %>% filter(is_comment, component == "Laboratory")
+measures  <- var_table %>% filter(!is_comment, !is_design, component == "Laboratory")
+lod_link  <- lod_codes %>%
+  mutate(variable_measured = map2_chr(position, file, function(p, f) {
+    m <- measures %>% filter(file == f, position < p)
+    # skip the copy in another unit: link to the first measurement with the same base label
+    if (nrow(m) == 0) return(NA_character_)
+    last_base <- m$base_label[which.max(m$position)]
+    m %>% filter(base_label == last_base) %>% slice_min(position, n = 1) %>% pull(variable)
+  }),
+  pct_below_lod = map_dbl(variable, ~ 100 * mean(population[[.x]] == 1, na.rm = TRUE))) %>%
+  filter(!is.na(variable_measured)) %>%
+  group_by(variable = variable_measured) %>%
+  summarise(pct_below_lod = max(pct_below_lod), .groups = "drop")
+
+mode_share <- function(x) {
+  x <- x[!is.na(x)]
+  if (length(x) == 0) return(NA_real_)
+  100 * max(table(x)) / length(x)
+}
+
+screen <- var_table %>%
+  filter(component %in% c("Examination", "Laboratory"), !is_comment, !is_design) %>%
+  mutate(
+    n_distinct  = map_int(variable, ~ n_distinct(population[[.x]], na.rm = TRUE)),
+    is_numeric  = map_lgl(variable, ~ is.numeric(population[[.x]])),
+    n_available = map_int(variable, ~ sum(!is.na(population[[.x]]))),
+    pct_missing = map_dbl(variable, ~ 100 * mean(is.na(population[[.x]]))),
+    pct_mode    = map_dbl(variable, ~ mode_share(population[[.x]])),
+    skewness    = map_dbl(variable, ~ if (is.numeric(population[[.x]])) skewness(population[[.x]]) else NA_real_)
+  ) %>%
+  left_join(lod_link, by = "variable") %>%
+  mutate(pct_below_lod = replace_na(pct_below_lod, 0)) %>%
+  # the same measurement in a second unit: identical label apart from the unit, same file.
+  # The copy that 02_preprocessing kept is the one used (otherwise the first one listed).
+  group_by(file, base_label) %>%
+  mutate(unit_keep    = variable[order(!variable %in% kept_by_02, position)][1],
+         unit_copy_of = if_else(variable != unit_keep, unit_keep, NA_character_)) %>%
+  ungroup() %>%
+  mutate(
+    readable = make_readable(variable, label),
+    domain   = coalesce(unname(domain_override[variable]), unname(domain_by_file[file]), "Other"),
+    excluded_because = case_when(
+      !is.na(unit_copy_of)                           ~ "same measurement in another unit",
+      !variable %in% kept_by_02                      ~ "removed in 02_preprocessing (empty or constant)",
+      !is_numeric | n_distinct < settings$min_distinct ~ "not a continuous measurement",
+      variable %in% names(same_measurement)          ~ "repeated reading or same analyte measured twice",
+      file == "FASTQX_L"                             ~ "technical (fasting time)",
+      pct_missing > settings$max_pct_missing         ~ "too many missing values",
+      pct_below_lod > settings$max_pct_below_lod     ~ "mostly below the detection limit",
+      pct_mode > settings$max_pct_mode               ~ "(nearly) the same value for everyone",
+      TRUE ~ NA_character_
+    )
+  )
+```
+
+```{r funnel-table}
+steps <- c("same measurement in another unit", "removed in 02_preprocessing (empty or constant)",
+           "not a continuous measurement",
+           "repeated reading or same analyte measured twice", "technical (fasting time)",
+           "too many missing values", "mostly below the detection limit", "(nearly) the same value for everyone")
+threshold_steps <- tail(steps, 3)   # the three exclusions by a threshold
+funnel <- tibble(
+  step = c("Examination and laboratory variables", paste("minus", steps)),
+  removed = c(NA, map_int(steps, ~ sum(screen$excluded_because == .x, na.rm = TRUE)))
+) %>%
+  mutate(remaining = nrow(screen) - cumsum(replace_na(removed, 0))) %>%
+  filter(is.na(removed) | removed > 0)   # steps that removed nothing are left out
+knitr::kable(funnel, col.names = c("Step", "Removed", "Remaining"))
+```
+
+
+
+## Strongly correlated features (information only)
+
+Many features are correlated because they reflect the same biology (e.g. hemoglobin and
+hematocrit, white cell count and neutrophil count). That is **not** a reason to drop them:
+
+* **It is a different question.** Part 3 asks which features differ between the two groups
+  of the contrast. How features relate to each other says nothing about that; two correlated
+  features are still two different measurements, and both may be of interest.
+* **The correction does not need it.** The Benjamini–Hochberg correction remains valid when
+  the tests are positively correlated. Correlated features simply give similar results,
+  which is explained in the interpretation (e.g. "the red blood cell measures change
+  together") rather than prevented by filtering.
+* **A cut-off would be arbitrary.** With |ρ| > 0.90, 0.89 or 0.92 a different set of features
+  would be dropped, and which one of a pair survives would depend on that choice.
+
+Only true duplicates (repeated readings, the same analyte measured twice) were removed
+above, by what they measure and listed in `same_measurement`, not by a correlation threshold.
+
+For each feature, the most strongly correlated other feature is noted when
+|Spearman ρ| is above `r settings$correlated_rho`.
+
+```{r correlation}
+passing <- screen %>% filter(is.na(excluded_because))
+
+rho <- population %>%
+  select(all_of(passing$variable)) %>%
+  cor(method = "spearman", use = "pairwise.complete.obs")
+diag(rho) <- NA
+
+strongest <- tibble(
+  variable    = rownames(rho),
+  partner     = colnames(rho)[apply(abs(rho), 1, function(r) if (all(is.na(r))) NA else which.max(r))],
+  partner_rho = map2_dbl(variable, partner, ~ if (is.na(.y)) NA_real_ else rho[.x, .y])
+) %>%
+  left_join(select(passing, partner = variable, partner_name = readable), by = "partner") %>%
+  mutate(correlated_note = if_else(abs(partner_rho) >= settings$correlated_rho,
+                                   sprintf("strongly correlated with %s (\u03c1 = %.2f)",
+                                           partner_name, partner_rho), NA_character_))
+
+strongest %>%
+  filter(!is.na(correlated_note)) %>%
+  left_join(select(passing, variable, readable), by = "variable") %>%
+  transmute(Feature = readable, `Most correlated with` = partner_name, rho = round(partner_rho, 2)) %>%
+  knitr::kable()
+```
+
+## Flags for a manual check
+
+These do not exclude a feature, but the group should look at them before deciding:
+
+* **may define the groups**: body size and blood sugar measures, listed in `contrast_related`.
+* **sex-specific**: the median differs more than `r settings$sex_ratio`× between men and women
+  (e.g. sex hormones). Usable, but the model per feature must include sex.
+* **partly below the detection limit**: `r settings$check_pct_below_lod`–`r settings$max_pct_below_lod` %
+  of the values are substitutes; the test then mostly compares detectable vs not detectable.
+
+```{r flags}
+sex_ratio <- function(v) {
+  if (!is.numeric(population[[v]])) return(NA_real_)
+  men <- median(population[[v]][population$RIAGENDR == 1], na.rm = TRUE)
+  women <- median(population[[v]][population$RIAGENDR == 2], na.rm = TRUE)
+  if (is.na(men) || is.na(women) || men <= 0 || women <= 0) return(NA_real_)
+  men / women
+}
+
+decision <- screen %>%
+  left_join(select(strongest, variable, correlated_note), by = "variable") %>%
+  mutate(
+    median_ratio_men_women = map_dbl(variable, sex_ratio),
+    flag_contrast  = variable %in% contrast_related,
+    flag_sex       = !is.na(median_ratio_men_women) &
+                     (median_ratio_men_women > settings$sex_ratio | median_ratio_men_women < 1 / settings$sex_ratio),
+    flag_lod       = pct_below_lod > settings$check_pct_below_lod,
+    sex_text       = if_else(median_ratio_men_women >= 1,
+                             sprintf("median %.1f\u00d7 higher in men", median_ratio_men_women),
+                             sprintf("median %.1f\u00d7 higher in women", 1 / median_ratio_men_women)),
+    suggestion = case_when(
+      !is.na(excluded_because) ~ "drop",
+      flag_contrast            ~ "check",
+      flag_sex | flag_lod      ~ "check",
+      TRUE                     ~ "use"
+    ),
+    reason = case_when(
+      !is.na(excluded_because) ~ excluded_because,
+      flag_contrast  ~ "may define the groups: drop it if the contrast is built from it",
+      flag_sex & flag_lod ~ sprintf("%s; %.0f %% below the detection limit", sex_text, pct_below_lod),
+      flag_sex ~ paste0(sex_text, ": include sex in the model"),
+      flag_lod ~ sprintf("%.0f %% below the detection limit", pct_below_lod),
+      TRUE ~ NA_character_
+    ),
+    # the correlation note is information only and is added to the reason
+    reason = case_when(
+      is.na(excluded_because) & !is.na(correlated_note) & !is.na(reason) ~ paste0(reason, "; ", correlated_note),
+      is.na(excluded_because) & !is.na(correlated_note) ~ correlated_note,
+      TRUE ~ coalesce(reason, "")
+    ),
+    suggestion = factor(suggestion, levels = c("use", "check", "drop"))
+  )
+
+count(decision %>% filter(is.na(excluded_because) | excluded_because %in% threshold_steps), suggestion)
+```
+
+# Overview for the decision
+
+## From all variables to the shortlist
+
+```{r fig-funnel, fig.width = 9, fig.height = 4.6}
+p_funnel <- funnel %>%
+  mutate(step = fct_rev(fct_inorder(str_replace(step, "^minus ", "\u2212 ")))) %>%
+  ggplot(aes(remaining, step)) +
+  geom_col(fill = lsabd$teal, width = 0.65) +
+  geom_text(aes(label = remaining), hjust = -0.25, size = 4, colour = lsabd$text, family = lsabd$font) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(x = "features remaining", y = NULL,
+       title = "From all examination and laboratory variables to usable features",
+       subtitle = sprintf("Thresholds: \u2264 %d %% missing, \u2264 %d %% below the detection limit, \u2264 %d %% one value",
+                          settings$max_pct_missing, settings$max_pct_below_lod, settings$max_pct_mode)) +
+  theme(panel.grid.major.y = element_blank(), panel.grid.major.x = element_line(colour = lsabd$grid),
+        axis.line.x = element_blank())
+save_figure(p_funnel, "fig_04_selection_funnel", width = 9, height = 4.6)
+p_funnel
+```
+
+
+## Features that pass the filters
+
+One row per feature, grouped by domain. The numbers are the screening criteria in the
+analysis population; the colour shows whether a value is fine, worth a look, or the reason
+to drop.
+
+```{r overview-data}
+shown <- decision %>% filter(is.na(excluded_because))
+
+tile_status <- function(value, warn, fail) case_when(value > fail ~ "drop", value > warn ~ "check", TRUE ~ "ok")
+tiles <- shown %>%
+  transmute(variable, readable, domain, suggestion, reason,
+            Missing    = sprintf("%.1f %%", pct_missing),
+            `Below LOD` = sprintf("%.0f %%", pct_below_lod),
+            `One value` = sprintf("%.0f %%", pct_mode),
+            s_missing  = tile_status(pct_missing, settings$max_pct_missing * 0.75, settings$max_pct_missing),
+            s_lod      = tile_status(pct_below_lod, settings$check_pct_below_lod, settings$max_pct_below_lod),
+            s_mode     = tile_status(pct_mode, settings$max_pct_mode * 0.75, settings$max_pct_mode)) %>%
+  mutate(label = paste0(readable, "  "),
+         domain = fct_infreq(domain)) %>%
+  group_by(domain) %>% arrange(suggestion, readable, .by_group = TRUE) %>% ungroup() %>%
+  mutate(row = factor(variable, levels = rev(variable)))
+
+tiles_long <- bind_rows(
+  tiles %>% transmute(row, domain, column = "Missing",   text = Missing,     status = s_missing),
+  tiles %>% transmute(row, domain, column = "Below LOD", text = `Below LOD`, status = s_lod),
+  tiles %>% transmute(row, domain, column = "One value", text = `One value`, status = s_mode),
+  tiles %>% transmute(row, domain, column = "Suggestion", text = as.character(suggestion),
+                      status = as.character(suggestion))
+) %>%
+  mutate(column = factor(column, levels = c("Missing", "Below LOD", "One value", "Suggestion")))
+
+status_fill <- c(ok = "#EDF3F3", check = "#F3D9A6", drop = lsabd$na, use = lsabd$teal)
+status_text <- c(ok = lsabd$text, check = lsabd$text, drop = lsabd$text, use = "#FFFFFF")
+```
+
+```{r fig-overview, fig.width = 15, fig.height = 0.2 * nrow(tiles) + 2.5}
+row_labels <- setNames(tiles$readable, tiles$variable)
+p_overview <- ggplot(tiles_long, aes(column, row)) +
+  geom_tile(aes(fill = status), colour = "white", linewidth = 0.8) +
+  geom_text(aes(label = text, colour = status), size = 3, family = lsabd$font) +
+  geom_text(data = tiles, aes(x = 4.6, y = row, label = reason), hjust = 0, size = 3,
+            colour = lsabd$muted, family = lsabd$font, inherit.aes = FALSE) +
+  facet_grid(domain ~ ., scales = "free_y", space = "free_y", switch = "y") +
+  scale_fill_manual(values = status_fill, guide = "none") +
+  scale_colour_manual(values = status_text, guide = "none") +
+  scale_y_discrete(labels = row_labels) +
+  scale_x_discrete(position = "top", expand = expansion(add = c(0.6, 9.5))) +
+  coord_cartesian(clip = "off") +
+  labs(x = NULL, y = NULL,
+       title = sprintf("%d features pass the filters: %d suggested, %d to check",
+                       nrow(tiles), sum(tiles$suggestion == "use"), sum(tiles$suggestion == "check"))) +
+  theme(panel.grid = element_blank(), panel.grid.major.y = element_blank(), axis.line.x = element_blank(),
+        strip.placement = "outside", strip.text.y.left = element_text(angle = 0, hjust = 1, face = "bold"),
+        axis.text.y = element_text(size = 9, colour = lsabd$text), axis.text.x = element_text(face = "bold"),
+        panel.spacing.y = unit(4, "pt"))
+save_figure(p_overview, "fig_04_selection_overview", width = 15, height = 0.2 * nrow(tiles) + 2.5)
+p_overview
+```
+
+## Features that were filtered out
+
+For completeness: the measurements removed for missing values, the detection limit or a
+lack of variation, with the value that removed them. Most are whole panels that NHANES
+measures only in a subsample (PFAS and solvents in about a third of participants, the
+fasting panel in the morning session, iron markers only in young children and women aged
+12 to 49), not features with random gaps. They could only be tested within that subsample.
+
+```{r fig-excluded, fig.width = 10, fig.height = 0.19 * sum(decision$excluded_because %in% threshold_steps) + 2}
+excluded <- decision %>%
+  filter(excluded_because %in% threshold_steps) %>%
+  mutate(value = case_when(excluded_because == threshold_steps[1] ~ pct_missing,
+                           excluded_because == threshold_steps[2] ~ pct_below_lod,
+                           TRUE ~ pct_mode),
+         threshold = case_when(excluded_because == threshold_steps[1] ~ settings$max_pct_missing,
+                               excluded_because == threshold_steps[2] ~ settings$max_pct_below_lod,
+                               TRUE ~ settings$max_pct_mode),
+         readable = paste0(readable, "  (", domain, ")")) %>%
+  group_by(excluded_because) %>% mutate(readable = fct_reorder(readable, value)) %>% ungroup()
+
+p_excluded <- ggplot(excluded, aes(value, readable)) +
+  geom_col(fill = lsabd$na, width = 0.7) +
+  geom_vline(aes(xintercept = threshold), colour = lsabd$amber, linewidth = 0.8) +
+  facet_grid(excluded_because ~ ., scales = "free_y", space = "free_y") +
+  scale_x_continuous(limits = c(0, 100), labels = function(x) paste0(x, " %"), expand = expansion(mult = c(0, 0.02))) +
+  labs(x = "% of the analysis population (amber line = threshold)", y = NULL,
+       title = sprintf("%d measurements filtered out", nrow(excluded))) +
+  theme(panel.grid.major.y = element_blank(), panel.grid.major.x = element_line(colour = lsabd$grid),
+        axis.line.x = element_blank(), axis.text.y = element_text(size = 8.5),
+        strip.text.y = element_text(angle = 0, hjust = 0))
+save_figure(p_excluded, "fig_04_selection_excluded", width = 10, height = 0.19 * nrow(excluded) + 2)
+p_excluded
+```
+
+## Summary per domain
+
+```{r fig-domains, fig.width = 9, fig.height = 4.5}
+p_domains <- shown %>%
+  count(domain, suggestion) %>%
+  mutate(domain = fct_reorder(domain, n, .fun = sum)) %>%
+  ggplot(aes(n, domain, fill = fct_rev(suggestion))) +
+  geom_col(width = 0.65) +
+  scale_fill_manual(values = c(use = lsabd$teal, check = lsabd$amber, drop = lsabd$na),
+                    breaks = c("use", "check", "drop")) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.05))) +
+  labs(x = "features", y = NULL, title = "Usable features per domain") +
+  theme(panel.grid.major.y = element_blank(), panel.grid.major.x = element_line(colour = lsabd$grid),
+        axis.line.x = element_blank())
+save_figure(p_domains, "fig_04_selection_domains", width = 9, height = 4.5)
+p_domains
+```
+
+# Decision sheet
+
+`analysis/04_feature_selection_decisions.csv` lists every feature that passed the first three filters
+(continuous, one unit, not technical), with the suggestion and the reason. **Edit only the
+`keep` column (`yes` / `no`)**, e.g. in Excel, and save. It uses semicolons, so it opens
+correctly in Excel with Belgian settings.
+
+* The first time, `keep` is filled in from the suggestion: `yes` for *use* and *check*, `no` for *drop*.
+* When this file is knitted again, choices already made by hand are **kept**; only new
+  features are added. Delete the file to start again from the suggestions.
+
+```{r decision-sheet}
+sheet <- decision %>%
+  filter(is.na(excluded_because) | excluded_because %in% threshold_steps) %>%
+  arrange(suggestion, domain, readable) %>%
+  transmute(variable, name = readable, unit, domain, suggestion = as.character(suggestion), reason,
+            pct_missing = round(pct_missing, 1), pct_below_lod = round(pct_below_lod, 1),
+            keep_suggested = if_else(suggestion == "drop", "no", "yes"))
+
+if (file.exists(selection_file)) {
+  previous <- read_delim(selection_file, delim = ";", col_types = cols(.default = "c")) %>%
+    select(variable, keep)
+  sheet <- sheet %>% left_join(previous, by = "variable") %>%
+    mutate(keep = coalesce(keep, keep_suggested))
+  new_features <- sum(!sheet$variable %in% previous$variable)
+  message_text <- sprintf("Existing choices kept; %d new feature(s) added with the suggested value.", new_features)
+} else {
+  sheet <- sheet %>% mutate(keep = keep_suggested)
+  message_text <- "New decision sheet created from the suggestions."
+}
+sheet <- sheet %>% select(-keep_suggested) %>% relocate(keep, .after = name)
+write_excel_csv2(sheet, selection_file)
+save_table(decision %>% select(variable, readable, unit, domain, label, file, n_available, pct_missing,
+                               pct_below_lod, pct_mode, skewness, median_ratio_men_women,
+                               excluded_because, suggestion, reason),
+           "tab_04_feature_screening")
+message_text
+```
+
+**Current selection: `r sum(sheet$keep == "yes")` features** with `keep = yes`
+(at least 20 are needed). The assignment asks to report how many features were tested:
+use this number, with the funnel above as the explanation.
+
+```{r selected-list}
+sheet %>%
+  filter(keep == "yes") %>%
+  group_by(domain) %>%
+  summarise(n = n(), features = paste(name, collapse = ", ")) %>%
+  arrange(desc(n)) %>%
+  knitr::kable(col.names = c("Domain", "n", "Selected features"))
+```
+
+# Session information
+
+```{r session-info}
+sessionInfo()
+```
