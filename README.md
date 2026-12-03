@@ -32,7 +32,8 @@ Because waist circumference and BMI are strongly correlated (r = 0.90), the wais
 │   ├── 01_exploration.Rmd        Part 1a  explore the raw data
 │   ├── 02_preprocessing.Rmd      Part 1b  clean data → data/processed/nhanes_clean.csv
 │   ├── 03_hypothesis_test.Rmd    Part 2   research question + multivariable model
-│   ├── 04_multiple_testing.Rmd   Part 3   ≥ 20 features, FDR correction
+│   ├── 04_feature_selection.Rmd  Part 3a  screen features → decision sheet 04_feature_selection_decisions.csv
+│   ├── 04_multiple_testing.Rmd   Part 3b  ≥ 20 features, FDR correction
 │   └── 05_machine_learning.ipynb Part 4   prediction model (Python)
 ├── results/
 │   ├── figures/          all figures (PNG + PDF), named fig_<part>_<name>
@@ -53,7 +54,9 @@ Background on the variables: <https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/
 ## How to run
 
 1. Open `Group-project-LSABD.Rproj` in RStudio (this sets the project root for all paths).
-2. Knit the files in `analysis/` **in order**: 01 → 02 → 03 → 04, then run `05_machine_learning.ipynb`
+2. Knit the files in `analysis/` **in order**: 01 → 02 → 03 → 04_feature_selection → 04_multiple_testing, then run `05_machine_learning.ipynb`
    (Python: `pandas`, `numpy`, `matplotlib`, `scikit-learn`).
 
 `02_preprocessing.Rmd` must be knitted before 03, 04 and 05: they all read the same clean dataset.
+
+**Part 3 feature selection:** `04_feature_selection.Rmd` screens every lab and exam feature on label-independent criteria (missing values, detection limit, one value) and writes `analysis/04_feature_selection_decisions.csv`. Open it in Excel, set `keep` to yes/no per feature and save; re-knitting keeps your choices.
