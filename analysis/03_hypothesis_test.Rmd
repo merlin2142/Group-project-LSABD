@@ -16,18 +16,22 @@ knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
 
 nhanes_clean <- readRDS(
-  here::here("data", "processed", "nhanes_preprocessed.rds")
+  here::here("analysis/data/processed/nhanes_preprocessed.rds")
 )
 ```
 
-## Research question
+```{r}
+dim(nhanes_clean)
+```
+
+# Research question
 
 Is waist circumference associated with HbA1c levels in adults
 after adjusting for age, BMI, race/ethnicity, serum cotinine
 levels and educational attainment, and does this association
 differ between men and women?
 
-### Explanation
+## Explanation
 
 Waist circumference and BMI are both anthropometric measures
 related to body composition. However, waist circumference
@@ -41,7 +45,7 @@ Furthermore, an interaction between waist circumference and
 sex will be examined to determine whether this association
 differs between men and women.
 
-### Hypotheses
+# Hypotheses
 
 **Primary hypothesis: adjusted association**
 
@@ -56,4 +60,132 @@ differs between men and women.
   HbA1c does not differ between men and women.
 - H1: The association between waist circumference and
   HbA1c differs between men and women.
+  
+# Variable selection
+
+The following variables were selected to investigate the
+association between waist circumference and HbA1c.
+
+| Variable | NHANES code | Variable type | Role |
+|---|---|---|---|
+| HbA1c (%) | LBXGH | Continuous | Outcome |
+| Waist circumference (cm) | BMXWAIST | Continuous | Main explanatory variable |
+| Age (years) | RIDAGEYR | Continuous | Covariate |
+| BMI (kg/m²) | BMXBMI | Continuous | Covariate |
+| Race/ethnicity | RIDRETH3 | Nominal categorical | Covariate |
+| Serum cotinine (ng/mL) | LBXCOT | Continuous | Covariate |
+| Educational attainment | DMDEDUC2 | Ordinal categorical | Covariate |
+| Sex | RIAGENDR | Binary categorical | Covariate and effect modifier |
+
+Age, BMI, race/ethnicity, serum cotinine and educational
+attainment were selected as potential confounding variables.
+
+Sex was included both as a covariate and as a potential
+effect modifier.
+
+Serum cotinine was used as a biomarker of recent nicotine
+exposure rather than a direct measure of smoking status.
+
+```{r}
+selected_vars <- c(
+  "LBXGH", "BMXWAIST", "RIDAGEYR", "BMXBMI",
+  "RIDRETH3", "LBXCOT", "DMDEDUC2", "RIAGENDR"
+)
+
+# Check whether all selected variables are available
+all(selected_vars %in% names(nhanes_clean))
+
+# Inspect the variable types
+str(nhanes_clean[selected_vars])
+```
+
+# Study population and feasibility
+
+## Study population
+
+The study population was restricted to adults aged 20 years
+or older who participated in both the interview and the
+physical examination.
+
+The age threshold was selected because educational attainment
+(DMDEDUC2) is available for participants aged 20 years or older.
+
+Participants with a confirmed pregnancy were excluded because
+pregnancy may affect waist circumference, BMI and glucose
+metabolism.
+
+Participants without recorded pregnancy information were
+retained, as pregnancy status is not assessed in all
+participants.
+
+```{r}
+table(nhanes_clean$RIDSTATR, useNA = "ifany")
+table(nhanes_clean$RIDEXPRG, useNA = "ifany")
+```
+```{r}
+study_population <- nhanes_clean %>%
+  filter(
+    RIDAGEYR >= 20,
+    RIDSTATR == "2",
+    is.na(RIDEXPRG) | RIDEXPRG != "1"
+  )
+
+tibble(
+  original_population = nrow(nhanes_clean),
+  study_population = nrow(study_population),
+  excluded = nrow(nhanes_clean) - nrow(study_population)
+)
+```
+
+## Availability of selected variables
+
+Missingness was assessed for the selected variables within
+the eligible study population.
+
+This allows us to evaluate whether sufficient observations
+are available to perform the proposed multivariable analysis.
+
+```{r}
+missing_summary <- tibble(
+  variable = selected_vars,
+  n_missing = colSums(is.na(study_population[selected_vars])),
+  missing_pct = round(
+    colMeans(is.na(study_population[selected_vars])) * 100, 2
+  )
+) %>%
+  arrange(desc(missing_pct))
+
+missing_summary
+```
+
+```{r}
+ggplot(missing_summary,
+       aes(x = reorder(variable, missing_pct),
+           y = missing_pct)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(
+    title = "Missingness in selected variables",
+    x = "Variable",
+    y = "Missing values (%)"
+  ) +
+  theme_minimal()
+```
+
+## Availability of complete cases
+
+The number of participants with complete data for all
+selected variables was assessed to determine the feasibility
+of the multivariable analysis.
+
+```{r}
+complete <- complete.cases(study_population[selected_vars])
+
+tibble(
+  eligible = nrow(study_population),
+  complete_cases = sum(complete),
+  incomplete_cases = sum(!complete),
+  complete_pct = round(mean(complete) * 100, 2)
+)
+```
 
