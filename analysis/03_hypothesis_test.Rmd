@@ -778,11 +778,60 @@ because it directly addresses the research question.
 # Visualization of regression results
 
 A coefficient plot was generated to visualize the estimated
-associations and their 95% confidence intervals across the
-three main regression models.
+association between waist circumference and HbA1c, with 95%
+confidence intervals, in the unadjusted model, the adjusted
+model, and separately for men and women in the interaction model.
+
+In Model 3, the coefficient of waist circumference represents
+the slope in men (reference category). The slope in women was
+calculated as the sum of the waist circumference coefficient and
+the interaction coefficient, with its standard error derived
+from the variance-covariance matrix of the model.
 
 ```{r}
-ggplot(results, aes(x = Estimate * 10, y = model)) +
+df <- degf(analysis_design)
+
+# Coefficients and variance-covariance matrix of Model 3
+b3 <- coef(model3)
+V3 <- vcov(model3)
+
+# Slope in women = slope in men + interaction
+L <- setNames(rep(0, length(b3)), names(b3))
+L[c("BMXWAIST", "BMXWAIST:RIAGENDRFemale")] <- 1
+
+slope_women    <- sum(L * b3)
+se_slope_women <- sqrt(drop(t(L) %*% V3 %*% L))
+
+# p-value of the interaction (for the caption)
+p_interaction <- coef(summary(model3, df.resid = df))[
+  "BMXWAIST:RIAGENDRFemale", "Pr(>|t|)"
+]
+
+effects <- tibble(
+  model = c("Model 1: Unadjusted",
+            "Model 2: Adjusted",
+            "Model 3: Men",
+            "Model 3: Women"),
+  estimate = c(coef(model1)["BMXWAIST"],
+               coef(model2)["BMXWAIST"],
+               b3["BMXWAIST"],
+               slope_women),
+  se = c(sqrt(vcov(model1)["BMXWAIST", "BMXWAIST"]),
+         sqrt(vcov(model2)["BMXWAIST", "BMXWAIST"]),
+         sqrt(V3["BMXWAIST", "BMXWAIST"]),
+         se_slope_women)
+) %>%
+  mutate(
+    CI_lower = estimate - qt(0.975, df) * se,
+    CI_upper = estimate + qt(0.975, df) * se,
+    model    = factor(model, levels = rev(model))
+  )
+
+# Effects per 10 cm, in percentage points
+effects %>%
+  mutate(across(c(estimate, CI_lower, CI_upper), ~ round(.x * 10, 3)))
+
+ggplot(effects, aes(x = estimate * 10, y = model)) +
   geom_vline(xintercept = 0, linetype = "dashed",
              color = "grey50") +
   geom_errorbar(
@@ -793,12 +842,23 @@ ggplot(results, aes(x = Estimate * 10, y = model)) +
   ) +
   geom_point(size = 3, color = "steelblue") +
   labs(
-    title = "Summary of regression results",
-    x = "Estimated HbA1c difference per 10 cm (percentage points)",
-    y = NULL
+    title = "Association between waist circumference and HbA1c",
+    x = "HbA1c difference per 10 cm waist circumference\n(percentage points, 95% CI)",
+    y = NULL,
+    caption = paste0("Waist circumference × sex interaction (Model 3): p = ",
+                     signif(p_interaction, 2))
   ) +
   theme_minimal()
 ```
+
+**Interpretation**
+
+In both men and women, a larger waist circumference was
+associated with a higher HbA1c, with similar slopes
+(`r round(10 * b3["BMXWAIST"], 3)` and `r round(10 * slope_women, 3)`
+percentage points per 10 cm, respectively). The overlapping
+confidence intervals are consistent with the non-significant
+interaction (p = `r signif(p_interaction, 2)`).
 
 # Conclusion
 
