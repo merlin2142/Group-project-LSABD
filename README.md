@@ -59,4 +59,4 @@ Background on the variables: <https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/
 
 `02_preprocessing.Rmd` must be knitted before 03, 04 and 05: they all read the same clean dataset.
 
-**Part 3 feature selection:** `04_feature_selection.Rmd` screens every lab and exam feature on label-independent criteria (missing values, detection limit, one value) and writes `analysis/04_feature_selection_decisions.csv`. Open it in Excel, set `keep` to yes/no per feature and save; re-knitting keeps your choices.
+**Part 3 feature selection:** `04_feature_selection.Rmd` starts from the output of `02_preprocessing.Rmd` and the study population of `03_hypothesis_test.Rmd`, screens every lab and exam feature on label-independent criteria (missing values, detection limit, one value) and writes `analysis/04_feature_selection_decisions.csv`. Open it in Excel, set `keep` to yes/no per feature and save; re-knitting keeps your choices.
