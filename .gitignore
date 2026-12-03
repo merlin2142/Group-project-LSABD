@@ -1,2 +1,29 @@
+# Data: never in Git (public NHANES files, see README > Data)
 data/
-.Rproj.user
+*.rds
+
+# RStudio and OS files
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+.DS_Store
+Thumbs.db
+
+# Knitted output: rebuilt by knitting the .Rmd files
+analysis/*.html
+analysis/*.pdf
+analysis/*_files/
+analysis/*_cache/
+*.log
+*.tex
+*.toc
+*.aux
+*.out
+*.synctex.gz
+
+# Figures that knitr names automatically (chunks without a name)
+results/figures/*unnamed-chunk*
+
+# Jupyter
+.ipynb_checkpoints/

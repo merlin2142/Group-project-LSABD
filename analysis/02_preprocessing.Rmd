@@ -673,8 +673,8 @@ The general working dataset preserves all participants and retains the original 
 The RDS file preserves factor types. The raw CSV files are not overwritten. Run the full document from a fresh session before exporting; finalise the response-code and unit-conversion checks before using the output for submission.
 
 ```{r}
-dir.create("data/processed", recursive = TRUE, showWarnings = FALSE)
-saveRDS(nhanes_clean, "data/processed/nhanes_preprocessed.rds")
+dir.create(here::here("data", "processed"), recursive = TRUE, showWarnings = FALSE)
+saveRDS(nhanes_clean, here::here("data", "processed", "nhanes_preprocessed.rds"))
 ```
 
 

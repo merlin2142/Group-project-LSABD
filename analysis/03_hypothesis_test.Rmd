@@ -17,7 +17,7 @@ library(tidyverse)
 library(survey)
 
 nhanes_clean <- readRDS(
-  here::here("analysis/data/processed/nhanes_preprocessed.rds")
+  here::here("data", "processed", "nhanes_preprocessed.rds")
 )
 ```
 

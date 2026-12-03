@@ -1,5 +1,5 @@
 ---
-title: "LSABD group project – Part 3: feature selection for the multiple testing study"
+title: 'LSABD group project – Part 3: feature selection for the multiple testing study'
 author: "Group XX"
 date: "`r Sys.Date()`"
 output:
@@ -8,6 +8,8 @@ output:
     toc_float: true
     number_sections: true
     code_folding: show
+  pdf_document:
+    toc: true
 ---
 
 <!--
@@ -18,8 +20,8 @@ PURPOSE  Part 3 tests one contrast across at least 20 features. Before testing, 
            - Part 2  (03_hypothesis_test.Rmd): the study population and the variables of our model
          It stops at the group's decision: which features are tested. The contrast, the tests and
          the FDR correction follow in 04_multiple_testing.Rmd.
-INPUT    analysis/data/processed/nhanes_preprocessed.rds   (knit 02_preprocessing.Rmd first)
-         data/raw/ (or analysis/) NHANES codebook          (labels and NHANES file of each variable)
+INPUT    data/processed/nhanes_preprocessed.rds            (knit 02_preprocessing.Rmd first)
+         data/raw/ NHANES codebook                         (labels and NHANES file of each variable)
 OUTPUT   analysis/04_feature_selection_decisions.csv       decision sheet: edit the `keep` column (yes/no)
          results/tables/tab_04_feature_screening.csv       every criterion per feature
          results/figures/fig_04_selection_*                screening figures
@@ -79,20 +81,13 @@ selection_file <- here::here("analysis", "04_feature_selection_decisions.csv")
 The same file as in Part 2 is used: the output of `02_preprocessing.Rmd`.
 
 ```{r load}
-preprocessed_file <- here::here("analysis/data/processed/nhanes_preprocessed.rds")
-# running 02 from the project root instead of knitting it saves the file in data/processed/
-if (!file.exists(preprocessed_file)) {
-  preprocessed_file <- here::here("data/processed/nhanes_preprocessed.rds")
-}
+preprocessed_file <- here::here("data", "processed", "nhanes_preprocessed.rds")
 if (!file.exists(preprocessed_file)) {
   stop("No preprocessed data found. Knit analysis/02_preprocessing.Rmd first.", call. = FALSE)
 }
 nhanes_clean <- readRDS(preprocessed_file)
 
 # The codebook gives the label and the NHANES file of every variable
-if (!file.exists(paths$raw_codebook)) {
-  paths$raw_codebook <- here::here("analysis", basename(paths$raw_codebook))
-}
 codebook <- load_codebook()
 
 dim(nhanes_clean)

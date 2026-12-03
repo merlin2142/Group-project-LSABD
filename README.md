@@ -30,7 +30,7 @@ Because waist circumference and BMI are strongly correlated (r = 0.90), the wais
 │   └── utils.R           shared paths, colour palette, plot theme, helper functions
 ├── analysis/
 │   ├── 01_exploration.Rmd        Part 1a  explore the raw data
-│   ├── 02_preprocessing.Rmd      Part 1b  clean data → data/processed/nhanes_clean.csv
+│   ├── 02_preprocessing.Rmd      Part 1b  clean data → data/processed/nhanes_preprocessed.rds
 │   ├── 03_hypothesis_test.Rmd    Part 2   research question + multivariable model
 │   ├── 04_feature_selection.Rmd  Part 3a  screen features → decision sheet 04_feature_selection_decisions.csv
 │   ├── 04_multiple_testing.Rmd   Part 3b  ≥ 20 features, FDR correction
