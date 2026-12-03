@@ -98,4 +98,94 @@ all(selected_vars %in% names(nhanes_clean))
 # Inspect the variable types
 str(nhanes_clean[selected_vars])
 ```
+
+# Study population and feasibility
+
+## Study population
+
+The study population was restricted to adults aged 20 years
+or older who participated in both the interview and the
+physical examination.
+
+The age threshold was selected because educational attainment
+(DMDEDUC2) is available for participants aged 20 years or older.
+
+Participants with a confirmed pregnancy were excluded because
+pregnancy may affect waist circumference, BMI and glucose
+metabolism.
+
+Participants without recorded pregnancy information were
+retained, as pregnancy status is not assessed in all
+participants.
+
+```{r}
+table(nhanes_clean$RIDSTATR, useNA = "ifany")
+table(nhanes_clean$RIDEXPRG, useNA = "ifany")
 ```
+```{r}
+study_population <- nhanes_clean %>%
+  filter(
+    RIDAGEYR >= 20,
+    RIDSTATR == "2",
+    is.na(RIDEXPRG) | RIDEXPRG != "1"
+  )
+
+tibble(
+  original_population = nrow(nhanes_clean),
+  study_population = nrow(study_population),
+  excluded = nrow(nhanes_clean) - nrow(study_population)
+)
+```
+
+## Availability of selected variables
+
+Missingness was assessed for the selected variables within
+the eligible study population.
+
+This allows us to evaluate whether sufficient observations
+are available to perform the proposed multivariable analysis.
+
+```{r}
+missing_summary <- tibble(
+  variable = selected_vars,
+  n_missing = colSums(is.na(study_population[selected_vars])),
+  missing_pct = round(
+    colMeans(is.na(study_population[selected_vars])) * 100, 2
+  )
+) %>%
+  arrange(desc(missing_pct))
+
+missing_summary
+```
+
+```{r}
+ggplot(missing_summary,
+       aes(x = reorder(variable, missing_pct),
+           y = missing_pct)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(
+    title = "Missingness in selected variables",
+    x = "Variable",
+    y = "Missing values (%)"
+  ) +
+  theme_minimal()
+```
+
+## Availability of complete cases
+
+The number of participants with complete data for all
+selected variables was assessed to determine the feasibility
+of the multivariable analysis.
+
+```{r}
+complete <- complete.cases(study_population[selected_vars])
+
+tibble(
+  eligible = nrow(study_population),
+  complete_cases = sum(complete),
+  incomplete_cases = sum(!complete),
+  complete_pct = round(mean(complete) * 100, 2)
+)
+```
+
