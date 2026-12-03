@@ -493,14 +493,6 @@ using survey-weighted linear regression.
 
 A significance level of 0.05 was used.
 
-```{r}
-summary(nhanes_clean$WTPH2YR_GHB_L)
-
-colSums(is.na(analysis_data[survey_vars]))
-
-sum(analysis_data$WTPH2YR_GHB_L <= 0, na.rm = TRUE)
-```
-
 ## Survey design
 
 The survey design provided 15 degrees of freedom.
