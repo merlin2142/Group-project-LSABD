@@ -189,3 +189,147 @@ tibble(
 )
 ```
 
+**Interpretation**
+
+All eight selected variables were available in the preprocessed
+dataset and had the expected variable types.
+
+After applying the eligibility criteria, 6,023 participants
+remained in the study population.
+
+Serum cotinine showed the highest proportion of missing values
+(8.93%), followed by waist circumference (4.93%) and HbA1c
+(4.86%). No missing values were observed for age, sex or
+race/ethnicity.
+
+A total of 5,219 participants (86.65%) had complete data for
+all selected variables.
+
+The available sample size supports the feasibility of the
+proposed multivariable analysis, although the statistical
+power for detecting an interaction remains uncertain.
+
+# Analysis-specific preprocessing
+
+## Handling missing data
+
+Given the relatively high proportion of participants with
+complete data, a complete-case analysis was selected.
+
+Before excluding participants with incomplete data, selected
+characteristics were compared between participants with
+complete and incomplete data to assess potential differences
+between these groups.
+
+```{r}
+study_population %>%
+  mutate(data_status = if_else(complete,
+                               "Complete", "Incomplete")) %>%
+  group_by(data_status) %>%
+  summarise(
+    n = n(),
+    mean_age = mean(RIDAGEYR, na.rm = TRUE),
+    female_pct = mean(RIAGENDR == "2", na.rm = TRUE) * 100,
+    mean_BMI = mean(BMXBMI, na.rm = TRUE),
+    mean_waist = mean(BMXWAIST, na.rm = TRUE),
+    mean_HbA1c = mean(LBXGH, na.rm = TRUE)
+  )
+```
+
+```{r}
+analysis_data <- study_population %>%
+  filter(complete)
+
+dim(analysis_data)
+
+# Verify that all selected variables are complete
+colSums(is.na(analysis_data[selected_vars]))
+
+# Number of participants by sex
+table(analysis_data$RIAGENDR)
+```
+
+**Interpretation**
+
+Participants with complete and incomplete data showed similar
+mean age and waist circumference.
+
+Participants with incomplete data had slightly higher mean
+BMI and HbA1c levels and a higher proportion of women.
+These differences indicate that potential selection bias
+cannot be excluded.
+
+The complete-case analysis dataset contains 5,219 participants,
+including 2,384 men and 2,835 women.
+
+No missing values remain in the eight selected variables.
+Complete-case analysis was considered a reasonable approach,
+although potential selection bias should be acknowledged
+when interpreting the results.
+
+## Encoding categorical variables
+
+Meaningful labels were assigned to the categorical variables
+to facilitate interpretation of the statistical models and
+visualizations.
+
+Educational attainment was treated as an unordered factor
+to allow direct comparisons between educational categories
+without assuming a specific trend across education levels.
+
+```{r}
+analysis_data <- analysis_data %>%
+  mutate(
+    RIAGENDR = factor(
+      RIAGENDR,
+      levels = c("1", "2"),
+      labels = c("Male", "Female")
+    ),
+
+    RIDRETH3 = factor(
+      RIDRETH3,
+      levels = c("1", "2", "3", "4", "6", "7"),
+      labels = c(
+        "Mexican American",
+        "Other Hispanic",
+        "Non-Hispanic White",
+        "Non-Hispanic Black",
+        "Non-Hispanic Asian",
+        "Other race"
+      )
+    ),
+
+    DMDEDUC2 = factor(
+      DMDEDUC2,
+      levels = c("1", "2", "3", "4", "5"),
+      labels = c(
+        "Less than 9th grade",
+        "9th-11th grade",
+        "High school graduate/GED",
+        "Some college/AA degree",
+        "College graduate or above"
+      ),
+      ordered = FALSE
+    )
+  )
+```
+
+```{r}
+analysis_data <- analysis_data %>%
+  mutate(
+    RIAGENDR = relevel(RIAGENDR, ref = "Male"),
+    RIDRETH3 = relevel(RIDRETH3, ref = "Non-Hispanic White"),
+    DMDEDUC2 = relevel(DMDEDUC2, ref = "High school graduate/GED")
+  )
+```
+
+```{r}
+table(analysis_data$RIAGENDR, useNA = "ifany")
+table(analysis_data$RIDRETH3, useNA = "ifany")
+table(analysis_data$DMDEDUC2, useNA = "ifany")
+
+colSums(is.na(analysis_data[selected_vars]))
+```
+
+
+
