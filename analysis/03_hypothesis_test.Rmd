@@ -10,77 +10,50 @@ output:
     code_folding: show
 ---
 
-<!--
-PURPOSE  Formulate one multivariable research question, test it with an
-         appropriate model, visualise the result and draw a conclusion.
-INPUT    data/processed/nhanes_clean.csv (via load_clean_data())
-OUTPUT   results/figures/fig_03_*, results/tables/tab_03_*
-OWNER    Person 2
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
 
-ASSIGNMENT REQUIREMENTS
-  - one outcome + at least two explanatory variables (adjustment, interaction
-    or combined effect)
-  - testable with the data provided (check before committing)
-RUBRIC (5/5)
-  - hypothesis clearly defined, relevant, multivariable
-  - correct test for the data type; assumptions checked (normality of residuals,
-    equal variance, independence); p-values, confidence intervals and effect
-    sizes explained
-  - publication-quality figure that directly supports the hypothesis
--->
+library(tidyverse)
 
-```{r setup, include = FALSE}
-source(here::here("R", "utils.R"))
-knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
-                      fig.width = 8, fig.height = 5, dpi = 150)
+nhanes_clean <- readRDS(
+  here::here("data", "processed", "nhanes_preprocessed.rds")
+)
 ```
 
-```{r load}
-nhanes <- load_clean_data()
-```
+## Research question
 
-# Research question and hypothesis
+Is waist circumference associated with HbA1c levels in adults
+after adjusting for age, BMI, race/ethnicity, serum cotinine
+levels and educational attainment, and does this association
+differ between men and women?
 
-<!-- TODO: background (why relevant), research question, H0 and H1,
-     outcome, explanatory variables, adjustment variables. -->
+### Explanation
 
-# Analysis data
+Waist circumference and BMI are both anthropometric measures
+related to body composition. However, waist circumference
+provides additional information about abdominal adiposity.
 
-<!-- TODO: select the variables for this question; report n (complete cases)
-     and descriptive statistics per group (table). -->
+This analysis aims to investigate whether waist circumference
+is associated with HbA1c independently of BMI and other
+potential confounding variables.
 
-```{r analysis-data}
-```
+Furthermore, an interaction between waist circumference and
+sex will be examined to determine whether this association
+differs between men and women.
 
-# Model
+### Hypotheses
 
-<!-- TODO: fit the model (e.g. lm() / glm()); justify the choice of model. -->
+**Primary hypothesis: adjusted association**
 
-```{r model}
-```
+- H0: Waist circumference is not associated with HbA1c
+  after adjusting for the selected covariates.
+- H1: Waist circumference is associated with HbA1c
+  after adjusting for the selected covariates.
 
-## Assumption checks
+**Secondary hypothesis: interaction with sex**
 
-<!-- TODO: residual plots, normality (QQ-plot), equal variance, influential points. -->
+- H0: The association between waist circumference and
+  HbA1c does not differ between men and women.
+- H1: The association between waist circumference and
+  HbA1c differs between men and women.
 
-```{r assumptions}
-```
-
-# Results
-
-<!-- TODO: estimates with 95 % CI and p-values (table), effect size in
-     interpretable units; main figure saved with save_figure(). -->
-
-```{r results}
-```
-
-# Interpretation and conclusion
-
-<!-- TODO: answer the research question; limitations (cross-sectional,
-     unweighted analysis, unmeasured confounders, ...). -->
-
-# Session information
-
-```{r session-info}
-sessionInfo()
-```

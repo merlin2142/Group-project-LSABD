@@ -18,7 +18,7 @@ Based on these findings, a series of preprocessing steps was performed to improv
 The aim was to address confirmed data quality issues while preserving relevant biological and clinical information. General preprocessing was performed independently of any specific research question, while additional analysis-specific preprocessing will be carried out in Parts 2, 3 and 4.
 
 ```{r setup, include = FALSE}
-source(here::here("R", "utils.R"))
+source(here::here("R","utils.R"))
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
                       fig.width = 9, fig.height = 5, dpi = 150,
                       dev = c("png", "cairo_pdf"),
@@ -621,7 +621,7 @@ A temporary subset of examined adults is used because routine measurements are m
 
 ```{r}
 pca_panel <- c("LBXWBCSI", "LBXHGB", "LBXMCVSI", "LBXPLTSI", "LBXSATSI", "LBXSASSI", "LBXSAL", "LBXSCR", "LBXSGL", "LBXSUA", "LBDHDD", "LBXTC", "LBXSTR", "LBXGH", "LBXHSCRP", "LBXVIDMS", "mean_SBP", "mean_DBP", "BMXBMI", "BMXHT")
-adults <- nhanes_clean %>% filter(RIDSTATR == "Examined", RIDAGEYR >= 20)
+adults <- nhanes_clean %>% filter(RIDSTATR == "2", RIDAGEYR >= 20)
 pca_input <- adults %>% select(all_of(pca_panel))
 keep <- complete.cases(pca_input)
 tibble(eligible = nrow(adults), included = sum(keep), excluded = sum(!keep))

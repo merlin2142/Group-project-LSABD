@@ -21,9 +21,9 @@ library(tidyverse)
 The provided NHANES dataset and its corresponding codebook were imported using read_csv(). The original dataset is retained throughout the project to allow comparisons before and after preprocessing.
 
 ```{r}
-nhanes <- read_csv("NHANES_20212023_merged_filtered 1.csv",
+nhanes <- read_csv("NHANES_20212023_merged_filtered_1.csv",
                    guess_max = 20000)
-codebook <- read_csv("NHANES_20212023_codebook_filtered 1.csv")
+codebook <- read_csv("NHANES_20212023_codebook_filtered_1.csv")
 ```
 
 ## Dataset description 
