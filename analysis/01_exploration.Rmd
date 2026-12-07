@@ -12,13 +12,12 @@ date: "2026-11-22"
 
 ## Setup 
 ### loading packages
-
 ```{r}
 library(tidyverse)
 ```
 
 ### Importing the datasets
-The provided NHANES dataset and its corresponding codebook were imported using read_csv(). The original dataset is retained throughout the project to allow comparisons before and after preprocessing.
+The NHANES dataset and its corresponding codebook were imported. The original dataset remains unchanged during the exploratory analysis.
 
 ```{r}
 nhanes <- read_csv(here::here("data", "raw", "NHANES_20212023_merged_filtered_1.csv"),
@@ -26,25 +25,18 @@ nhanes <- read_csv(here::here("data", "raw", "NHANES_20212023_merged_filtered_1.
 codebook <- read_csv(here::here("data", "raw", "NHANES_20212023_codebook_filtered_1.csv"))
 ```
 
-## Dataset description 
-The National Health and Nutrition Examination Survey (NHANES) is a US health survey conducted by the National Center for Health Statistics (NCHS). It collects health-related information through interviews and physical examinations, including laboratory measurements.
-
-This project uses a provided dataset based on the NHANES August 2021–August 2023 cycle. The dataset combines information from four NHANES components: Demographics, Examination, Laboratory and Questionnaire. Each row represents an individual participant, identified by a unique respondent sequence number (`SEQN`), while each column represents a variable.
-
-A corresponding codebook is provided, containing the variable names, descriptions, original data files and NHANES components. This codebook, together with the official NHANES documentation, will be used to interpret the variables and guide preprocessing decisions.
+## Dataset description
+The National Health and Nutrition Examination Survey (NHANES) collects health-related information through interviews, physical examinations and laboratory measurements. The provided dataset is based on the August 2021–August 2023 NHANES cycle and contains information from four components: Demographics, Examination, Laboratory and Questionnaire. Each row represents a participant identified by a unique respondent sequence number (SEQN), while each column represents a variable. The accompanying codebook provides variable names, descriptions, original data files and NHANES components.
 
 Source: [CDC/NCHS, NHANES August 2021–August 2023 Data Documentation](https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/default.aspx?Cycle=2021-2023).
 
 ## Initial data exploration 
-
 ### Dimensions of the dataset
-To determine the size of the dataset, the number of rows and columns was examined using `dim()`.
-
 ```{r}
 dim(nhanes)
 ```
 
-The dataset contains 11,933 rows, representing individual participants, and 486 columns, representing variables. These variables include participant identifiers, demographic information, examination results, laboratory measurements and questionnaire responses.
+The dataset contains 11,933 participants and 486 variables, including demographic information, examination results, laboratory measurements, questionnaire responses and study design variables.
 
 ### Inspecting the dataset
 To obtain an initial overview of the dataset, the first six observations and ten variables were inspected using `head()`. The structure and storage types of these variables were examined using `str()`.
@@ -54,7 +46,7 @@ head(nhanes[, 1:10])
 str(nhanes[, 1:10])
 ```
 
-The initial inspection shows that variables are stored numerically and that missing values (NA) are present. However, the storage type alone does not indicate whether a variable should be treated as quantitative or categorical. Therefore, the meaning of the variables must also be considered.
+The initial inspection reveals numerical variables and missing values. However, numerical storage does not necessarily imply that a variable is quantitative.
 
 ### Exploring the codebook
 To understand the meaning and origin of the variables, the provided NHANES codebook was inspected.
@@ -64,9 +56,7 @@ head(codebook, 10)
 table(codebook$component)
 ```
 
-The codebook contains four columns: variable name, variable description, original data file and NHANES component.
-
-The number of variables belonging to each NHANES component was calculated to obtain an overview of the different types of information available in the dataset. We can visualize this.
+The codebook contains four columns: variable name, variable description, original data file and NHANES component.The number of variables belonging to each NHANES component was calculated to obtain an overview of the different types of information available in the dataset. We can visualize this.
 
 ```{r}
 ggplot(codebook, aes(x = component)) +
@@ -74,8 +64,7 @@ ggplot(codebook, aes(x = component)) +
   labs(
     title = "Distribution of variables across NHANES components",
     x = "NHANES component",
-    y = "Number of variables"
-  ) +
+    y = "Number of variables") +
   theme_minimal()
 ```
 
@@ -83,12 +72,11 @@ The dataset contains variables from four NHANES components: Demographics (27), E
 
 ### Identifying variable types
 #### Storage types
-
 ```{r}
 table(sapply(nhanes, class))
 ```
 
-The dataset contains 484 variables stored as numeric, one as character and one as logical. However, numerical storage does not necessarily imply that a variable is quantitative, as categorical variables may also be represented by numerical codes.The character and logical variables require further inspection to determine whether their storage types are appropriate.
+The dataset contains 484 numeric variables, one character variable and one logical variable. However, the storage type does not necessarily correspond to the actual variable type.
 
 ```{r}
 names(nhanes)[sapply(nhanes, is.character)]
@@ -105,9 +93,8 @@ table(nhanes$BPAOARM, useNA = "ifany")
 table(nhanes$BMIHEAD, useNA = "ifany")
 ```
 
-Further inspection identified BPAOARM as a character variable representing the arm selected for oscillometric blood pressure measurement. The observed values were L (51 participants), R (7,603 participants) and NA (4,279 participants). This variable represents categorical information.
-
-BMIHEAD, a head circumference comment variable, was imported as logical because all 11,933 observations are missing. This variable contains no observed information and will be reconsidered during preprocessing.
+- BPAOARM represents the arm selected for blood pressure measurement and is a nominal variable.
+- BMIHEAD was imported as logical because all observations are missing. This variable contains no observed information and will be removed during preprocessing.
 
 #### Actual variable types 
 To illustrate the difference between storage types and actual variable types, several variables were selected as examples of nominal, ordinal, discrete and continuous variables, as well as a participant identifier.
@@ -116,28 +103,21 @@ To illustrate the difference between storage types and actual variable types, se
 codebook %>%
   filter(variable %in% c(
     "RIAGENDR", "RIDSTATR", "DMDEDUC2",
-    "RIDAGEYR", "BMXBMI", "SEQN"
-  ))
+    "RIDAGEYR", "BMXBMI", "SEQN"))
 ```
 
-```{r}
-# Categorical variables
-table(nhanes$RIAGENDR, useNA = "ifany")
-table(nhanes$RIDSTATR, useNA = "ifany")
-table(nhanes$DMDEDUC2, useNA = "ifany")
+Variable types were determined based on their meaning rather than their numerical storage format.
 
-# Quantitative variables
-summary(nhanes$RIDAGEYR)
-summary(nhanes$BMXBMI)
-```
+| Variable | Description | Actual variable type |
+|---|---|---|
+| RIAGENDR | Sex | Nominal |
+| RIDSTATR | Examination status | Nominal |
+| DMDEDUC2 | Education level | Ordinal |
+| RIDAGEYR | Age in completed years | Discrete |
+| BMXBMI | Body mass index | Continuous |
+| SEQN | Participant identifier | Identifier |
 
-RIAGENDR and RIDSTATR are nominal categorical variables, as their numerical codes represent categories without a natural order. In contrast, DMDEDUC2 represents education level, which has a natural order among its substantive categories. It is therefore considered an ordinal variable. Special response codes, such as refused or don't know, need to be considered separately.
-
-RIDAGEYR is a quantitative variable recorded in completed years and can therefore be considered discrete in the provided dataset. The observed values range from 0 to 80, with a median of 37 and a mean of 38.32 years. According to the NHANES documentation, participants aged 80 years or older are coded as 80.
-
-BMXBMI is a continuous quantitative variable representing body mass index. Finally, SEQN is a participant identifier rather than a biological or clinical measurement.
-
-These examples demonstrate that variable types should be determined based on their meaning and documentation rather than their storage type alone. This distinction is important for selecting appropriate preprocessing methods, visualizations and statistical analyses.
+This distinction guides the selection of appropriate preprocessing methods, visualizations and statistical analyses.
 
 #### Classification of all variables --> VERWIJDEREN?
 The examples above were extended to all 486 variables. Rules were based on the variable name, the codebook label and
@@ -160,9 +140,7 @@ variable_types <- codebook %>%
       variable %in% ordinal_vars ~ "ordinal",
       variable %in% discrete_vars ~ "discrete",
       !sapply(nhanes[variable], is.numeric) | n_unique <= 12 ~ "nominal",
-      TRUE ~ "continuous"
-    )
-  )
+      TRUE ~ "continuous"))
 
 table(variable_types$type)
 table(variable_types$type, variable_types$component)
@@ -173,8 +151,7 @@ ggplot(variable_types, aes(x = component, fill = type)) +
     title = "Variable types per NHANES component",
     x = "NHANES component",
     y = "Number of variables",
-    fill = "Variable type"
-  ) +
+    fill = "Variable type") +
   theme_minimal()
 ```
 
@@ -188,12 +165,6 @@ This classification is used later to choose the appropriate preprocessing per va
 To assess whether each participant is uniquely represented in the dataset, the total number of observations was compared with the number of unique participant identifiers (SEQN). Missing and duplicated identifiers were also checked.
 
 ```{r}
-# Total number of participants
-nrow(nhanes)
-
-# Number of unique participant identifiers
-length(unique(nhanes$SEQN))
-
 # Number of missing participant identifiers
 sum(is.na(nhanes$SEQN))
 
@@ -201,7 +172,7 @@ sum(is.na(nhanes$SEQN))
 sum(duplicated(nhanes$SEQN))
 ```
 
-The dataset contains 11,933 observations and 11,933 unique participant identifiers. No missing or duplicated identifiers were detected, indicating that each participant is represented only once in the dataset.
+No missing or duplicated participant identifiers were detected, confirming that each participant is uniquely represented in the dataset.
 
 #### Checking consistency with the codebook 
 
@@ -209,10 +180,9 @@ The dataset contains 11,933 observations and 11,933 unique participant identifie
 setequal(names(nhanes), codebook$variable)
 ```
 
-The variable names in the dataset were compared with those in the codebook using `setequal()`. The result was `TRUE`, confirming that all 486 variables in the dataset are represented in the codebook and vice versa.
+All variable names in the dataset correspond to those in the codebook and vice versa.
 
 ## Missing data
-
 ### Overall missingness 
 As missing values were observed during the initial data exploration, the extent and distribution of missing data were investigated. First, the total number and percentage of missing values in the original dataset were calculated.
 
@@ -224,7 +194,7 @@ sum(is.na(nhanes))
 mean(is.na(nhanes)) * 100
 ```
 
-The dataset contains 3,102,238 missing values, corresponding to 53.49% of all values. This indicates that a substantial proportion of the dataset is missing. However, the overall percentage does not provide information about how missing values are distributed across variables and participants. Therefore, missingness was investigated in more detail.
+Overall, 53.49% of the dataset consists of missing values. Further investigation is needed to determine how missingness is distributed and what may explain it.
 
 ### Missingness per variable
 #### Calculating missingness per variable
@@ -233,11 +203,7 @@ To identify variables with a high proportion of missing values, the number and p
 ```{r}
 missing_variables <- tibble(
   variable = names(nhanes),
-  n_missing = colSums(is.na(nhanes)),
-  missing_percentage = colMeans(is.na(nhanes)) * 100
-)
-
-summary(missing_variables$missing_percentage)
+  missing_percentage = colMeans(is.na(nhanes)) * 100)
 ```
 
 #### Distribution of missingness across variables
@@ -261,9 +227,7 @@ ggplot(missing_variables, aes(x = missing_group)) +
   theme_minimal()
 ```
 
-The proportion of missing values varies considerably between variables. Only 12 variables contain no missing values, while the majority of variables (281 out of 486) contain between 25% and 50% missing values. Furthermore, 191 variables contain more than 50% missing values, including 35 variables with more than 90% missing values.
-
-These findings indicate that missingness is not equally distributed across variables. Further investigation is needed before deciding whether variables with high missingness should be excluded.
+Missingness varies considerably across variables. Most variables contain between 25% and 50% missing values, while some variables contain more than 90% missing values.
 
 #### Variables with high missingness
 
@@ -277,9 +241,7 @@ high_missing <- missing_variables %>%
 high_missing
 ```
 
-Variables with more than 90% missing values were matched with their descriptions in the codebook to better understand their meaning. These include comment codes, questionnaire variables and specific laboratory measurements.
-
-One variable, `BMIHEAD`, is completely missing and therefore contains no information. However, other variables with high missingness may still contain relevant information for specific subgroups of participants. Consequently, a high percentage of missing values alone is not considered sufficient justification for removing a variable.
+Variables with high missingness include comment codes, questionnaire variables and specific laboratory measurements. BMIHEAD is completely missing and will be removed. Other variables may still contain relevant information for specific subgroups and should not be excluded based on missingness alone.
 
 ### Missingness per participant
 In addition to missingness per variable, missingness per participant was investigated to determine whether certain participants have substantially less available information than others.
@@ -287,10 +249,7 @@ In addition to missingness per variable, missingness per participant was investi
 ```{r}
 missing_participants <- tibble(
   SEQN = nhanes$SEQN,
-  missing_percentage = rowMeans(is.na(nhanes)) * 100
-)
-
-summary(missing_participants$missing_percentage)
+  missing_percentage = rowMeans(is.na(nhanes)) * 100)
 ```
 
 ```{r}
@@ -299,14 +258,11 @@ ggplot(missing_participants, aes(x = missing_percentage)) +
   labs(
     title = "Distribution of missingness across participants",
     x = "Percentage of missing values",
-    y = "Number of participants"
-  ) +
+    y = "Number of participants") +
   theme_minimal()
 ```
 
-Missingness varies considerably between participants, ranging from 10.91% to 97.53%. The median percentage of missing values is 38.27%, whereas the mean is higher (53.49%). In addition, the third quartile is 93.21%, indicating that a substantial group of participants has very limited available information.
-
-This suggests that missingness may be related to participant characteristics or the study design rather than being equally distributed across participants.
+Missingness varies considerably across participants. A substantial group of participants has very limited available information, suggesting that missingness may be related to participant characteristics or the study design.
 
 ### Missingness by NHANES component --> kan misschien ook weg? 
 Since the dataset combines information from different NHANES components, missingness was compared across these components to investigate whether certain types of data are more affected than others.
@@ -343,18 +299,12 @@ These differences may be explained by the way NHANES data are collected. Some me
 One possible explanation for the high proportion of missing values is the NHANES study design. Not all participants who completed the interview also participated in the physical examination. To investigate the impact of examination participation on missingness, participants were grouped according to their interview and examination status (`RIDSTATR`).
 
 ```{r}
-table(nhanes$RIDSTATR)
-```
-
-```{r}
 missing_participants <- missing_participants %>%
   mutate(
     examination_status = factor(
       nhanes$RIDSTATR,
       levels = c(1, 2),
-      labels = c("Interview only", "Interview and examination")
-    )
-  )
+      labels = c("Interview only", "Interview and examination")))
 ```
 
 ```{r}
@@ -363,8 +313,7 @@ missing_participants %>%
   summarise(
     n_participants = n(),
     mean_missing = mean(missing_percentage),
-    median_missing = median(missing_percentage)
-  )
+    median_missing = median(missing_percentage))
 ```
 
 ```{r}
@@ -374,16 +323,11 @@ ggplot(missing_participants,
   labs(
     title = "Missingness by examination status",
     x = "Examination status",
-    y = "Percentage of missing values"
-  ) +
+    y = "Percentage of missing values") +
   theme_minimal()
 ```
 
-Of the 11,933 participants, 3,073 only completed the interview, whereas 8,860 participated in both the interview and the physical examination.
-
-Participants who only completed the interview have substantially more missing values, with an average missingness of 94.85%, compared to 39.15% among examined participants.
-
-This indicates that a large proportion of missingness is related to the NHANES study design. Participants who did not attend the physical examination lack examination and laboratory measurements. These values are therefore missing for a systematic reason rather than simply being randomly distributed throughout the dataset.
+Participants who only completed the interview have substantially higher mean missingness (94.85%) than participants who also attended the physical examination (39.15%). This indicates that a substantial proportion of missingness is related to the NHANES study design rather than poor data quality.
 
 ### Missingness by age
 Although missingness is substantially lower among examined participants, a considerable proportion of values is still missing. Another possible explanation is that certain NHANES measurements and questionnaires are only applicable to participants within specific age ranges.
@@ -401,9 +345,7 @@ missing_examined <- missing_participants %>%
       age,
       breaks = c(-1, 5, 12, 17, 39, 59, 79, 80),
       labels = c("0-5", "6-12", "13-17",
-                 "18-39", "40-59", "60-79", "80+")
-    )
-  )
+                 "18-39", "40-59", "60-79", "80+")))
 ```
 
 ```{r}
@@ -412,8 +354,7 @@ missing_examined %>%
   summarise(
     n_participants = n(),
     mean_missing = mean(missing_percentage),
-    median_missing = median(missing_percentage)
-  )
+    median_missing = median(missing_percentage))
 ```
 
 ```{r}
@@ -423,67 +364,31 @@ ggplot(missing_examined,
   labs(
     title = "Missingness by age group among examined participants",
     x = "Age group (years)",
-    y = "Percentage of missing values"
-  ) +
+    y = "Percentage of missing values") +
   theme_minimal()
 ```
 
-Missingness was substantially higher among younger participants, particularly children aged 0–5 years. Among adults, missingness was relatively similar across age groups. Participants aged 80 years or older were examined separately because age is top-coded at 80 in NHANES. This group showed slightly higher mean missingness (32.78%) than participants aged 60–79 years (31.15%). However, the difference was limited.
-
-These findings suggest that missingness is also related to participant age. Certain laboratory measurements, physical examinations and questionnaires may not be applicable to younger participants. Therefore, missing values in these age groups do not necessarily indicate poor data quality.
-
-```{r}
-nhanes %>%
-  mutate(age_group = if_else(
-    RIDAGEYR < 20, "Under 20", "20 and older"
-  )) %>%
-  group_by(age_group) %>%
-  summarise(
-    n_participants = n(),
-    missing_education = sum(is.na(DMDEDUC2)),
-    missing_percentage = mean(is.na(DMDEDUC2)) * 100
-  )
-```
-
-Education level (`DMDEDUC2`) provides a clear example of age-dependent missingness. According to the codebook, this variable is intended for adults aged 20 years and older.
-
-All participants younger than 20 years have missing values for this variable, whereas only 0.19% of participants aged 20 years or older have values recorded as NA. This demonstrates that some missing values arise because a variable is not applicable to a particular group of participants, rather than because information was unsuccessfully collected.
+Missingness is higher among younger participants, particularly young children, and is relatively similar across adult age groups. This may be explained by age-dependent eligibility for certain measurements and questionnaires.There is no clear justification for excluding participants aged 80 years or older based on missingness alone.
 
 ### Interpretation and implications for preprocessing
+Missingness is strongly associated with examination participation and age, suggesting that a substantial proportion of missing values is related to the NHANES study design.
 
-The missing data analysis revealed that missingness is not equally distributed across variables or participants. A substantial proportion of missing values can be explained by the NHANES study design, particularly examination participation and age-dependent eligibility.
-
-Several implications for preprocessing can be identified:
-
-- Completely missing variables contain no information and can be removed.
-- Variables with high missingness should be evaluated individually, taking their meaning and eligibility criteria into account.
-- Analyses involving examination and laboratory measurements should focus on examined participants.
-- Age-related eligibility should be considered when selecting participants and variables for further analyses.
-- Missing values should not automatically be imputed, as some measurements are missing because they are not applicable to certain participants.
-
-The original dataset will be retained, while appropriate subsets will be created depending on the requirements of the subsequent analyses.
+Therefore:
+- Completely missing variables will be removed.
+- Variables with high missingness will not automatically be excluded.
+- No general imputation will be performed.
+- All participants will be retained during general preprocessing.
+- Participant selection and missing data handling will be performed separately for subsequent analyses.
 
 ## Data quality assessment
-
 ### Special response codes
-In addition to missing values represented by NA, NHANES uses specific numerical codes to indicate responses such as "Refused" and "Don't know". These values are not detected by is.na() and may incorrectly be treated as valid observations during statistical analyses.
-
-To illustrate this issue, selected categorical variables were investigated using their frequency distributions and the official NHANES documentation.
+NHANES uses special numerical codes to indicate responses such as "Refused" and "Don't know". These are not detected by `is.na()` and may incorrectly be interpreted as valid observations. Education level (DMDEDUC2) was investigated as an example.
 
 ```{r}
 table(nhanes$DMDEDUC2, useNA = "ifany")
 ```
 
-```{r}
-sum(nhanes$DMDEDUC2 == 7, na.rm = TRUE)
-sum(nhanes$DMDEDUC2 == 9, na.rm = TRUE)
-```
-
-For education level (`DMDEDUC2`), codes 1 to 5 represent valid education categories, whereas codes 7 and 9 represent "Refused" and "Don't know", respectively. These special response codes do not provide information about the participant's education level.
-
-Such codes should therefore be treated as missing values during preprocessing. However, the meaning of numerical codes differs between variables, so recoding should always be based on the official variable-specific documentation.
-
-In the provided dataset, no participants have a recorded value of 7, whereas 11 participants have a recorded value of 9. These 11 observations represent additional missing information that was not detected during the initial missing data analysis.
+For DMDEDUC2, codes 1–5 represent valid education categories, while codes 7 and 9 represent "Refused" and "Don't know", respectively. Eleven participants have a recorded value of 9. These values represent missing information and will be recoded as NA during preprocessing. Recoding must be based on the official variable-specific NHANES documentation.
 
 #### Screening for potential special response codes --> kan ook weg?
 
@@ -516,9 +421,11 @@ special_code_summary %>%
 A preliminary screening was performed to identify variables containing numerical values commonly used as special response codes. However, these values may also represent valid observations. Therefore, this screening cannot be used as an automatic recoding rule. The official NHANES documentation must be consulted before modifying individual variables.
 
 ### Top-coded values
-Some NHANES variables are top-coded to protect participant confidentiality. This means that values above a predefined threshold are represented by the same maximum value.
+Some NHANES variables are top-coded to protect participant confidentiality. Values at or above a predefined threshold are represented by the same recorded value.
 
-Two examples are age (RIDAGEYR), which is top-coded at 80 years, and the family income-to-poverty ratio (INDFMPIR), which is top-coded at 5. The distributions of these variables were investigated to assess the presence of top-coded observations.
+Examples include:
+- RIDAGEYR: age is top-coded at 80 years.
+- INDFMPIR: family income-to-poverty ratio is top-coded at 5.
 
 ```{r}
 ggplot(nhanes, aes(x = RIDAGEYR)) +
@@ -527,21 +434,7 @@ ggplot(nhanes, aes(x = RIDAGEYR)) +
   labs(
     title = "Distribution of participant age",
     x = "Age (years)",
-    y = "Number of participants"
-  ) +
-  theme_minimal()
-```
-
-```{r}
-ggplot(nhanes, aes(x = INDFMPIR)) +
-  geom_histogram(binwidth = 0.1, fill = "steelblue",
-                 color = "white", na.rm = TRUE,
-                 boundary = 0.05) +
-  labs(
-    title = "Distribution of family income-to-poverty ratio",
-    x = "Income-to-poverty ratio",
-    y = "Number of participants"
-  ) +
+    y = "Number of participants") +
   theme_minimal()
 ```
 
@@ -551,43 +444,27 @@ sum(nhanes$RIDAGEYR == 80, na.rm = TRUE)
 sum(nhanes$INDFMPIR == 5, na.rm = TRUE)
 ```
 
-Both variables contain a substantial number of observations at their maximum recorded value. A total of 525 participants have a recorded age of 80 years, while 2,149 participants have an income-to-poverty ratio of 5.
+A total of 525 participants have a recorded age of 80, while 2,149 participants have an income-to-poverty ratio of 5. These top-coded observations do not necessarily represent outliers or measurement errors. They will be retained during preprocessing, but their limited precision should be considered when interpreting subsequent analyses.
 
-These observations are not necessarily outliers or measurement errors, but represent top-coded values. The exact values above these thresholds are unknown. Therefore, these observations should not be removed solely because they occur at the maximum recorded value. Top-coding should instead be considered when interpreting subsequent analyses.
+### Limits of detection
+The limit of detection (LOD) is the lowest concentration that can be reliably detected by an analytical method.
 
-### Limits of detection 
-The limit of detection (LOD) is the lowest concentration of a substance that can be reliably detected by an analytical method.
-
-For many laboratory measurements, NHANES provides:
-
-- A numerical variable containing the reported concentration.
-- A corresponding comment code indicating whether the concentration was below the LOD.
-
-For these measurements, concentrations below the LOD are generally replaced by a value equal to the LOD divided by the square root of two (LOD/√2).
-
-These substituted values are not missing values, but they do not represent exact measured concentrations. A high proportion of observations below the LOD may therefore reduce the ability of a variable to distinguish between participants.
-
-The aim of this section is to identify laboratory variables potentially affected by this issue and assess its extent across the dataset.
-
-#### Identifying laboratory comment codes
-Potential LOD indicators were identified by screening laboratory variable descriptions for terms associated with comment codes.
-
-For confirmed LOD comment variables, the following coding is generally used:
-
+For many laboratory measurements, NHANES provides a corresponding comment code:
 - 0: concentration at or above the LOD.
 - 1: concentration below the LOD.
 - NA: no available comment code.
 
-The meaning of these codes is variable-specific and should be confirmed using the NHANES documentation.
+Concentrations below the LOD are generally replaced by LOD/√2. These values are not missing, but do not represent exact measured concentrations. A high proportion of values below the LOD may reduce the ability of a variable to distinguish between participants.
+
+#### Identifying laboratory comment codes
+Potential LOD indicators were identified based on laboratory variable descriptions in the codebook. Their exact meaning should be confirmed using the variable-specific NHANES documentation.
 
 ```{r}
 lod_variables <- codebook %>%
   filter(
     component == "Laboratory",
-    grepl("comment|comt|cmt", label, ignore.case = TRUE)
-  )
+    grepl("comment|comt|cmt", label, ignore.case = TRUE))
 
-head(lod_variables, 10)
 nrow(lod_variables)
 ```
 
@@ -596,21 +473,16 @@ unique(unlist(nhanes[lod_variables$variable]))
 ```
 
 #### Percentage of observations below the LOD
-For each identified comment variable, the number of available observations and the percentage of observations coded as below the LOD were calculated.
-
-Missing comment codes were excluded from the denominator, as they do not provide information about whether a concentration was below the LOD.
+For each potential LOD indicator, the percentage of observations coded as 1 was calculated. Missing comment codes were excluded from the denominator.
 
 ```{r}
 lod_summary <- tibble(
   variable = lod_variables$variable,
   n_available = colSums(
-    !is.na(nhanes[lod_variables$variable])
-  ),
+    !is.na(nhanes[lod_variables$variable])),
   percentage_below_lod = colMeans(
     nhanes[lod_variables$variable] == 1,
-    na.rm = TRUE
-  ) * 100
-)
+    na.rm = TRUE) * 100)
 
 lod_summary <- lod_summary %>%
   left_join(codebook, by = "variable") %>%
@@ -620,16 +492,12 @@ head(lod_summary, 10)
 ```
 
 ```{r}
-# Number of comment variables
-nrow(lod_summary)
-
 # Number with more than 50% below the LOD
 sum(lod_summary$percentage_below_lod > 50,
     na.rm = TRUE)
 ```
 
 #### Visualization 
-
 ```{r}
 ggplot(lod_summary %>% filter(n_available > 0),
        aes(x = percentage_below_lod)) +
@@ -652,17 +520,15 @@ ggplot(lod_summary %>% filter(n_available > 0),
   theme_minimal()
 ```
 
-#### Interpretation 
-A total of 114 laboratory comment variables were identified. For 46 of these variables, more than half of the available observations were below the limit of detection.
+#### Interpretation
+- A total of 114 potential LOD indicators were identified.
+- For 46 of these variables, more than 50% of the available observations were coded as 1.
+- A high proportion of values below the LOD may limit the ability of a laboratory variable to distinguish between participants.
 
-A high proportion of values below the LOD may reduce the ability of a variable to distinguish between participants, as multiple observations are represented by the same substitute value. Such variables may therefore be less suitable for certain quantitative analyses.
-
-However, these observations are not necessarily measurement errors and should not automatically be removed. The proportion of values below the LOD will be considered when selecting laboratory variables for further analyses.
+The original reported values and corresponding comment codes will be retained during general preprocessing. The proportion of values below the LOD will be considered during analysis-specific feature selection.
 
 ### Distributions and outliers
-The distributions of selected continuous variables were investigated to identify skewness, extreme values and potential measurement errors. Understanding these distributions is important when selecting appropriate statistical methods and deciding whether transformations are necessary.
-
-Six continuous variables representing different clinical and laboratory measurements were selected for this exploratory analysis.
+Six continuous variables were selected to investigate their distributions, skewness and potential extreme values. The analysis was restricted to examined adult participants to improve comparability.
 
 #### Distribution of continuous variables
 
@@ -678,8 +544,7 @@ distribution_data <- nhanes %>%
   pivot_longer(
     cols = everything(),
     names_to = "variable",
-    values_to = "value"
-  )
+    values_to = "value")
 ```
 
 ```{r}
@@ -690,15 +555,13 @@ ggplot(distribution_data, aes(x = value)) +
   labs(
     title = "Distributions of selected continuous variables",
     x = "Observed value",
-    y = "Number of participants"
-  ) +
+    y = "Number of participants") +
   theme_minimal()
 ```
 
-The distributions differ considerably between the selected variables. Total cholesterol and systolic blood pressure show less pronounced right-skewness, whereas CRP, triglycerides and glycohemoglobin have more strongly right-skewed distributions, with several observations substantially higher than the median.
+The distributions differ considerably between variables. CRP, triglycerides and HbA1c show pronounced right-skewness, whereas total cholesterol and systolic blood pressure have less skewed distributions.
 
 #### Identification of outliers
-
 ```{r}
 ggplot(distribution_data, aes(x = variable, y = value)) +
   geom_boxplot(fill = "steelblue", na.rm = TRUE) +
@@ -706,11 +569,10 @@ ggplot(distribution_data, aes(x = variable, y = value)) +
   labs(
     title = "Boxplots of selected continuous variables",
     x = NULL,
-    y = "Observed value"
-  ) +
+    y = "Observed value") +
   theme_minimal()
 ```
-
+dit weg? 
 ```{r}
 outlier_summary <- distribution_data %>%
   filter(!is.na(value)) %>%
@@ -722,10 +584,8 @@ outlier_summary <- distribution_data %>%
     lower_limit = Q1 - 1.5 * IQR,
     upper_limit = Q3 + 1.5 * IQR,
     n_outliers = sum(
-      value < lower_limit | value > upper_limit
-    ),
-    percentage_outliers = n_outliers / n() * 100
-  )
+      value < lower_limit | value > upper_limit),
+    percentage_outliers = n_outliers / n() * 100)
 
 outlier_summary
 ```
@@ -735,21 +595,18 @@ The proportion of potential outliers varies between the selected variables. Glyc
 These findings are consistent with the observed differences in the distributions of these variables.
 
 #### Investigating extreme values
-
 ```{r}
 distribution_data %>%
   group_by(variable) %>%
   summarise(
     minimum = min(value, na.rm = TRUE),
     median = median(value, na.rm = TRUE),
-    maximum = max(value, na.rm = TRUE)
-  )
+    maximum = max(value, na.rm = TRUE))
 ```
 
-Several variables contain extreme maximum values, such as a CRP concentration of 150.92 mg/L, a triglyceride concentration of 1,724 mg/dL and a glycohemoglobin level of 17.1%. Although these values are unusually high, they may reflect underlying pathological conditions rather than measurement errors. Therefore, extreme observations should not automatically be excluded based on their numerical values alone.
+Extreme values were observed for CRP (150.92 mg/L), triglycerides (1,724 mg/dL) and HbA1c (17.1%). Although unusually high, these values are clinically plausible and may reflect underlying pathological conditions rather than measurement errors.
 
-#### Exploring potential log transformation 
-
+#### Exploring potential log transformation
 ```{r}
 ggplot(nhanes %>%
          filter(RIDSTATR == 2,
@@ -762,8 +619,7 @@ ggplot(nhanes %>%
   labs(
     title = "Distribution of CRP on a logarithmic scale",
     x = "CRP (mg/L, log10 scale)",
-    y = "Number of participants"
-  ) +
+    y = "Number of participants") +
   theme_minimal()
 ```
 
@@ -777,15 +633,12 @@ A logarithmic scale was explored as a potential approach for dealing with right-
 Variables without variation provide no information for distinguishing between participants. Therefore, the number of unique non-missing values was calculated for each variable to identify completely missing and constant variables.
 
 #### Variables without variation
-
 ```{r}
 variable_variation <- tibble(
   variable = names(nhanes),
   n_unique = sapply(
     nhanes,
-    function(x) length(unique(na.omit(x)))
-  )
-)
+    function(x) length(unique(na.omit(x)))))
 
 variable_variation %>%
   filter(n_unique <= 1) %>%
@@ -798,34 +651,16 @@ sum(variable_variation$n_unique == 0)
 sum(variable_variation$n_unique == 1)
 ```
 
-One completely missing variable and 50 variables with only one unique non-missing value were identified. These variables contain no variation among their observed values and are therefore generally unsuitable as ordinary quantitative or categorical analysis features.
-
-However, some of these variables serve other purposes, such as describing measurement quality or the study design. Their role and missingness patterns should therefore be considered before excluding them from further analyses.
+One completely missing variable and 50 variables with only one unique non-missing value were identified. These variables contain no variation among their observed values and are therefore generally unsuitable as ordinary quantitative or categorical analysis features. However, some of these variables serve other purposes, such as describing measurement quality or the study design. Their role and missingness patterns should therefore be considered before excluding them from further analyses.
 
 #### Duplicate measurements in different units 
-
 ```{r}
-cor(
-  nhanes$LBXSGL,
+cor(nhanes$LBXSGL,
   nhanes$LBDSGLSI,
-  use = "complete.obs"
-)
+  use = "complete.obs")
 ```
 
-The Pearson correlation coefficient between both glucose variables is 0.9902, confirming that they contain highly overlapping information.
-
-```{r}
-ggplot(nhanes, aes(x = LBXSGL, y = LBDSGLSI)) +
-  geom_point(alpha = 0.3, na.rm = TRUE) +
-  labs(
-    title = "Correlation between glucose measurements in different units",
-    x = "Glucose (mg/dL)",
-    y = "Glucose (mmol/L)"
-  ) +
-  theme_minimal()
-```
-
-The strong correlation between both glucose variables indicates that they contain highly overlapping information. As they represent the same clinical measurement in different units, retaining both variables may introduce unnecessary redundancy. However, the consistency of the measurements and their missingness patterns should be considered before selecting one representation during preprocessing.
+Some laboratory measurements are represented in different units. For example, LBXSGL and LBDSGLSI represent glucose concentrations in mg/dL and mmol/L, respectively. The Pearson correlation coefficient of 0.9902 indicates highly overlapping information. During preprocessing, measurement equivalence and missingness patterns will be evaluated before selecting one representation.
 
 #### Correlation between clinical variables
 
@@ -834,30 +669,24 @@ correlation_vars <- c(
   "RIDAGEYR", "BMXWT", "BMXHT", "BMXBMI",
   "BMXWAIST", "BPXOSY1", "BPXOSY2", "BPXOSY3",
   "LBXGH", "LBXSGL", "LBXTC", "LBXSTR",
-  "LBXHSCRP"
-)
+  "LBXHSCRP")
 
 correlation_matrix <- nhanes %>%
   filter(RIDSTATR == 2, RIDAGEYR >= 20) %>%
   select(all_of(correlation_vars)) %>%
   cor(
     method = "spearman",
-    use = "pairwise.complete.obs"
-  )
-
-round(correlation_matrix, 2)
+    use = "pairwise.complete.obs")
 ```
 
 ```{r}
 correlation_long <- as_tibble(
   correlation_matrix,
-  rownames = "variable1"
-) %>%
+  rownames = "variable1") %>%
   pivot_longer(
     cols = -variable1,
     names_to = "variable2",
-    values_to = "correlation"
-  )
+    values_to = "correlation")
 ```
 
 ```{r}
@@ -870,59 +699,50 @@ ggplot(correlation_long,
     mid = "white",
     high = "red",
     midpoint = 0,
-    limits = c(-1, 1)
-  ) +
+    limits = c(-1, 1)) +
   labs(
     title = "Spearman correlation between clinical variables",
     x = NULL,
     y = NULL,
-    fill = "Correlation"
-  ) +
+    fill = "Correlation") +
   theme_minimal() +
   theme(
-    axis.text.x = element_text(angle = 45, hjust = 1)
-  )
+    axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
-Spearman correlation was used to investigate relationships between selected clinical variables. Strong correlations may indicate that variables provide overlapping information, as expected for repeated measurements or related clinical characteristics.
+Spearman correlation was used to investigate relationships between selected clinical variables.
+- BMI and waist circumference are strongly correlated (ρ = 0.90).
+- BMI and body weight are strongly correlated (ρ = 0.87).
+- Repeated systolic blood pressure measurements are strongly correlated (ρ = 0.91–0.93).
 
-However, correlation does not necessarily imply that two variables represent the same biological information. Decisions regarding variable selection should therefore consider both the observed correlations and the biological meaning of the variables.
-
-Strong positive correlations were observed between BMI and waist circumference (ρ = 0.90) and between BMI and body weight (ρ = 0.87). Furthermore, the three repeated systolic blood pressure measurements are strongly correlated, with Spearman correlation coefficients ranging from 0.91 to 0.93.
-
-These findings indicate that certain variables contain overlapping information. However, their biological meaning should also be considered when deciding which variables to include in subsequent analyses.
+These findings indicate overlapping information and support the aggregation of repeated blood pressure measurements during preprocessing. However, strongly correlated variables do not necessarily represent the same biological information. Potential redundancy and multicollinearity will be considered during subsequent analyses.
 
 #### Variables with other purposes 
-The dataset also contains variables that serve purposes other than representing biological or clinical measurements, including participant identifiers, survey weights, survey design variables and laboratory comment codes.
+Participant identifiers, survey weights, survey design variables and laboratory comment codes provide important information about the study design and measurement quality. These variables will be retained but distinguished from ordinary analysis features.
 
-Although these variables may not be suitable as ordinary predictors, they contain important information about the study design and measurement quality. Therefore, they should be distinguished from candidate analysis features rather than automatically removed from the dataset.
-
-NHANES uses a complex survey design. If subsequent analyses are performed without accounting for survey weights and design variables, the results should be interpreted as findings within the analysed sample rather than as nationally representative estimates.
-
-#### Considerations for multivariate analysis
-
-Missingness patterns were strongly associated with examination status and age, indicating that the structure of the dataset is influenced by the NHANES study design.
-
-A global clustering analysis was not performed because the dataset contains heterogeneous variable types, different measurement scales and substantial design-related missingness. Multivariate analyses will instead be performed on selected variables relevant to the subsequent research questions.
+#### Considerations for multivariate analysis --> verwijderen?
+Missingness patterns were strongly associated with examination status and age, indicating that the structure of the dataset is influenced by the NHANES study design. A global clustering analysis was not performed because the dataset contains heterogeneous variable types, different measurement scales and substantial design-related missingness. Multivariate analyses will instead be performed on selected variables relevant to the subsequent research questions.
 
 ### Interpretation and implications
-
-Several additional data quality considerations were identified during the exploratory analysis.
+The exploratory analysis identified several data quality considerations that will guide the preprocessing decisions.
 
 | Finding | Implication for preprocessing |
 |---|---|
-| Special response codes | Recode confirmed invalid response codes as missing values. |
-| Top-coded values | Retain these observations and consider their limitations during interpretation. |
-| Values below the LOD | Consider the proportion of substituted values when selecting laboratory variables. |
-| Skewed distributions | Consider transformations when required for subsequent analyses. |
-| Potential outliers | Investigate biological plausibility before considering exclusion. |
-| Completely missing and constant variables | Consider exclusion from analysis datasets. |
-| Duplicate measurements in different units | Select one representation of the same measurement. |
-| Strongly correlated variables | Consider redundancy and potential multicollinearity. |
-| Identifiers and survey design variables | Retain as metadata and use when appropriate. |
+| Design-related missingness | No general imputation or participant exclusion. |
+| Special response codes | Recode confirmed invalid response codes as NA. |
+| Meaningful special codes | Retain for analysis-specific handling. |
+| Top-coded values | Retain and consider their limitations during interpretation. |
+| Values below the LOD | Retain reported values and corresponding comment codes. |
+| Incorrect variable types | Convert nominal and ordinal variables to appropriate factors. |
+| Skewed distributions | Consider analysis-specific transformations. |
+| Potential outliers | Retain biologically plausible observations. |
+| Completely missing variables | Remove. |
+| Fully constant variables | Remove. |
+| Duplicate measurements in different units | Retain one representation of the same measurement. |
+| Repeated blood pressure and pulse measurements | Calculate mean values and retain original measurements. |
+| Strongly correlated variables | Consider potential multicollinearity in subsequent analyses. |
+| Identifiers and survey design variables | Retain and distinguish from ordinary analysis features. |
 
-The exploratory analysis highlights that not all unusual observations represent data quality problems. Some reflect the NHANES study design, analytical limitations or genuine biological variation.
-
-No modifications were made to the original dataset during this exploratory phase. The findings will be used to guide and justify the preprocessing decisions in the next section.
+Not all unusual observations represent data quality problems. Some reflect the NHANES study design, analytical limitations or genuine biological variation.The original dataset remains unchanged. The findings of this exploratory analysis will guide the general preprocessing decisions.
 
 
