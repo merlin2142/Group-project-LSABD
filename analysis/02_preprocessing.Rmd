@@ -354,21 +354,6 @@ The preprocessing steps were based on the findings of the exploratory analysis. 
 
 General data quality issues were addressed, whereas analysis-specific preprocessing decisions were postponed until Parts 2, 3 and 4.
 
-| Data quality issue | Preprocessing decision |
-|---|---|
-| Special response codes | 796 values across 38 variables recoded as NA |
-| Meaningful non-numerical codes | Five indicator variables created to preserve response information |
-| Completely missing variables | One variable removed |
-| Constant variables | One fully constant variable removed; constant variables containing missing values retained |
-| Redundant measurements | 44 alternative unit representations removed |
-| Incorrect variable types | 47 nominal and seven ordinal variables converted into factors |
-| Repeated measurements | Three mean variables created; original measurements retained |
-| Top-coded values | Retained |
-| Values below the LOD | Retained together with their comment codes |
-| Potential outliers | Retained unless identified as erroneous |
-| Missing data | No global imputation or participant exclusion |
-| Skewed distributions and different scales | Transformations and scaling postponed until subsequent analyses |
-
 After preprocessing, the dataset contains 11,933 participants and 448 variables, compared with 11,933 participants and 486 variables in the original dataset.
 
 The original dataset remains unchanged, and no participants were excluded during general preprocessing.
