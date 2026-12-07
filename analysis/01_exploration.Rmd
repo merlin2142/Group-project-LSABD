@@ -110,7 +110,7 @@ Further inspection identified BPAOARM as a character variable representing the a
 BMIHEAD, a head circumference comment variable, was imported as logical because all 11,933 observations are missing. This variable contains no observed information and will be reconsidered during preprocessing.
 
 #### Actual variable types 
-To distinguish storage types from actual variable types, several variables were selected based on their descriptions in the codebook.
+To illustrate the difference between storage types and actual variable types, several variables were selected as examples of nominal, ordinal, discrete and continuous variables, as well as a participant identifier.
 
 ```{r}
 codebook %>%
@@ -139,7 +139,7 @@ BMXBMI is a continuous quantitative variable representing body mass index. Final
 
 These examples demonstrate that variable types should be determined based on their meaning and documentation rather than their storage type alone. This distinction is important for selecting appropriate preprocessing methods, visualizations and statistical analyses.
 
-#### Classification of all variables
+#### Classification of all variables --> VERWIJDEREN?
 The examples above were extended to all 486 variables. Rules were based on the variable name, the codebook label and
 the number of distinct values. Ordinal and discrete variables were assigned manually based on the NHANES documentation.
 
@@ -202,14 +202,6 @@ sum(duplicated(nhanes$SEQN))
 ```
 
 The dataset contains 11,933 observations and 11,933 unique participant identifiers. No missing or duplicated identifiers were detected, indicating that each participant is represented only once in the dataset.
-
-#### Checking for duplicate rows
-
-```{r}
-sum(duplicated(nhanes))
-```
-
-No completely duplicated rows were detected. Therefore, no observations need to be removed due to duplication.
 
 #### Checking consistency with the codebook 
 
@@ -407,9 +399,9 @@ missing_examined <- missing_participants %>%
   mutate(
     age_group = cut(
       age,
-      breaks = c(-1, 5, 12, 17, 39, 59, 80),
+      breaks = c(-1, 5, 12, 17, 39, 59, 79, 80),
       labels = c("0-5", "6-12", "13-17",
-                 "18-39", "40-59", "60+")
+                 "18-39", "40-59", "60-79", "80+")
     )
   )
 ```
@@ -436,7 +428,7 @@ ggplot(missing_examined,
   theme_minimal()
 ```
 
-Among examined participants, missingness is highest in the youngest age groups. Participants aged 0–5 years have an average missingness of 80.68%, followed by participants aged 6–12 years (57.79%). In contrast, the average missingness among adult age groups is approximately 31–32%.
+Missingness was substantially higher among younger participants, particularly children aged 0–5 years. Among adults, missingness was relatively similar across age groups. Participants aged 80 years or older were examined separately because age is top-coded at 80 in NHANES. This group showed slightly higher mean missingness (32.78%) than participants aged 60–79 years (31.15%). However, the difference was limited.
 
 These findings suggest that missingness is also related to participant age. Certain laboratory measurements, physical examinations and questionnaires may not be applicable to younger participants. Therefore, missing values in these age groups do not necessarily indicate poor data quality.
 
@@ -564,13 +556,29 @@ Both variables contain a substantial number of observations at their maximum rec
 These observations are not necessarily outliers or measurement errors, but represent top-coded values. The exact values above these thresholds are unknown. Therefore, these observations should not be removed solely because they occur at the maximum recorded value. Top-coding should instead be considered when interpreting subsequent analyses.
 
 ### Limits of detection 
-Laboratory measurements are subject to analytical detection limits. For many NHANES laboratory tests, an additional comment code indicates whether the measured concentration was below the limit of detection (LOD).
+The limit of detection (LOD) is the lowest concentration of a substance that can be reliably detected by an analytical method.
 
-When a concentration is below the LOD, NHANES commonly reports a substitute value equal to the LOD divided by the square root of two. Although these values are not recorded as missing, they do not represent exact measured concentrations.
+For many laboratory measurements, NHANES provides:
 
-The laboratory comment codes were therefore investigated to identify measurements for which a substantial proportion of observations are below the detection limit.
+- A numerical variable containing the reported concentration.
+- A corresponding comment code indicating whether the concentration was below the LOD.
+
+For these measurements, concentrations below the LOD are generally replaced by a value equal to the LOD divided by the square root of two (LOD/√2).
+
+These substituted values are not missing values, but they do not represent exact measured concentrations. A high proportion of observations below the LOD may therefore reduce the ability of a variable to distinguish between participants.
+
+The aim of this section is to identify laboratory variables potentially affected by this issue and assess its extent across the dataset.
 
 #### Identifying laboratory comment codes
+Potential LOD indicators were identified by screening laboratory variable descriptions for terms associated with comment codes.
+
+For confirmed LOD comment variables, the following coding is generally used:
+
+- 0: concentration at or above the LOD.
+- 1: concentration below the LOD.
+- NA: no available comment code.
+
+The meaning of these codes is variable-specific and should be confirmed using the NHANES documentation.
 
 ```{r}
 lod_variables <- codebook %>%
@@ -588,6 +596,9 @@ unique(unlist(nhanes[lod_variables$variable]))
 ```
 
 #### Percentage of observations below the LOD
+For each identified comment variable, the number of available observations and the percentage of observations coded as below the LOD were calculated.
+
+Missing comment codes were excluded from the denominator, as they do not provide information about whether a concentration was below the LOD.
 
 ```{r}
 lod_summary <- tibble(
@@ -620,20 +631,23 @@ sum(lod_summary$percentage_below_lod > 50,
 #### Visualization 
 
 ```{r}
-lod_summary %>%
-  filter(n_available > 0) %>%
-  slice_max(percentage_below_lod, n = 15,
-            with_ties = FALSE) %>%
-  ggplot(aes(
-    x = reorder(variable, percentage_below_lod),
-    y = percentage_below_lod
-  )) +
-  geom_col(fill = "steelblue") +
-  coord_flip() +
+ggplot(lod_summary %>% filter(n_available > 0),
+       aes(x = percentage_below_lod)) +
+  geom_histogram(
+    binwidth = 10,
+    boundary = 0,
+    fill = "steelblue",
+    color = "white"
+  ) +
+  geom_vline(
+    xintercept = 50,
+    linetype = "dashed",
+    color = "red"
+  ) +
   labs(
-    title = "Laboratory variables with the highest proportion below LOD",
-    x = "Laboratory comment variable",
-    y = "Percentage below LOD"
+    title = "Distribution of percentages below the LOD",
+    x = "Percentage of observations below the LOD",
+    y = "Number of laboratory comment variables"
   ) +
   theme_minimal()
 ```
@@ -811,9 +825,7 @@ ggplot(nhanes, aes(x = LBXSGL, y = LBDSGLSI)) +
   theme_minimal()
 ```
 
-Some laboratory measurements are represented by multiple variables expressing the same measurement in different units. For example, `LBXSGL` and `LBDSGLSI` represent serum glucose concentrations in different units.
-
-The strong correlation between these variables illustrates that they contain largely redundant information. Including both representations in the same analysis may unnecessarily increase the number of features. Therefore, only one representation of the same measurement should generally be selected for further analyses.
+The strong correlation between both glucose variables indicates that they contain highly overlapping information. As they represent the same clinical measurement in different units, retaining both variables may introduce unnecessary redundancy. However, the consistency of the measurements and their missingness patterns should be considered before selecting one representation during preprocessing.
 
 #### Correlation between clinical variables
 
@@ -886,6 +898,12 @@ The dataset also contains variables that serve purposes other than representing 
 Although these variables may not be suitable as ordinary predictors, they contain important information about the study design and measurement quality. Therefore, they should be distinguished from candidate analysis features rather than automatically removed from the dataset.
 
 NHANES uses a complex survey design. If subsequent analyses are performed without accounting for survey weights and design variables, the results should be interpreted as findings within the analysed sample rather than as nationally representative estimates.
+
+#### Considerations for multivariate analysis
+
+Missingness patterns were strongly associated with examination status and age, indicating that the structure of the dataset is influenced by the NHANES study design.
+
+A global clustering analysis was not performed because the dataset contains heterogeneous variable types, different measurement scales and substantial design-related missingness. Multivariate analyses will instead be performed on selected variables relevant to the subsequent research questions.
 
 ### Interpretation and implications
 
