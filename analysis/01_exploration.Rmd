@@ -308,7 +308,7 @@ Missingness varies considerably between participants, ranging from 10.91% to 97.
 
 This suggests that missingness may be related to participant characteristics or the study design rather than being equally distributed across participants.
 
-### Missingness by NHANES component
+### Missingness by NHANES component --> kan misschien ook weg? 
 Since the dataset combines information from different NHANES components, missingness was compared across these components to investigate whether certain types of data are more affected than others.
 
 ```{r}
@@ -485,7 +485,7 @@ Such codes should therefore be treated as missing values during preprocessing. H
 
 In the provided dataset, no participants have a recorded value of 7, whereas 11 participants have a recorded value of 9. These 11 observations represent additional missing information that was not detected during the initial missing data analysis.
 
-#### Screening for potential special response codes
+#### Screening for potential special response codes --> kan ook weg?
 
 ```{r}
 # Select demographic and questionnaire variables
