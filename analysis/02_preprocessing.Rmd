@@ -11,11 +11,7 @@ output:
 ---
 
 ## Data preprocessing
-The exploratory analysis identified several data quality considerations, including structural missingness, special response codes, inappropriate variable types, uninformative variables, redundant measurements and potential outliers.
-
-Based on these findings, a series of preprocessing steps was performed to improve the quality and usability of the dataset. Each preprocessing decision was guided by the exploratory results, the meaning of the variables and the NHANES study design.
-
-The aim was to address confirmed data quality issues while preserving relevant biological and clinical information. General preprocessing was performed independently of any specific research question, while additional analysis-specific preprocessing will be carried out in Parts 2, 3 and 4.
+Based on the findings of the exploratory analysis, preprocessing was performed to address identified data quality issues while preserving relevant biological and clinical information. General preprocessing was performed independently of any specific research question. Additional analysis-specific preprocessing will be performed in Parts 2, 3 and 4.
 
 ```{r setup, include = FALSE}
 source(here::here("R","utils.R"))
@@ -31,27 +27,15 @@ codebook   <- load_codebook()
 ```
 
 ### Creating a working dataset
-The initial data exploration confirmed that the dataset contains 11,933 participants and 486 variables, with no missing or duplicated participant identifiers and no completely duplicated rows. Therefore, no observations needed to be removed due to duplication or identification problems.
-
-A separate working dataset was created to ensure that the original NHANES dataset remains unchanged throughout preprocessing. This allows comparisons between the original and preprocessed datasets and ensures that all modifications remain traceable.
+The exploratory analysis confirmed that all 11,933 participants were uniquely represented in the dataset. Therefore, no observations needed to be removed due to identification or duplication problems. A separate working dataset was created to preserve the original dataset and allow comparisons before and after preprocessing.
 
 ```{r}
 nhanes <- nhanes_raw
 nhanes_clean <- nhanes
 ```
 
-**Verification**
-```{r}
-dim(nhanes_clean)
-identical(nhanes, nhanes_clean)
-```
-
-The working dataset initially contains the same 11,933 participants and 486 variables as the original dataset. No modifications have been made at this stage.
-
 ### Handling special response codes
-During the exploratory analysis, several variables were identified as containing potential special response codes, such as "Refused"or "Don't know". These codes represent missing information rather than valid observations.
-
-Since the same numerical value can have different meanings across variables, recoding was performed on a variable-specific basis. The following rules were defined based on the proposed NHANES response code mapping.
+The exploratory analysis identified numerical response codes representing missing information, such as "Refused" and "Don't know". Since the same numerical value can have different meanings across variables, special response codes were recoded as NA on a variable-specific basis.
 
 ```{r}
 # Variables with special response codes 7 and 9
@@ -60,28 +44,24 @@ vars_7_9 <- c(
   "DBQ010", "DBQ330", "DBQ360", "DBQ370",
   "DBQ390", "DBQ400", "DBQ421", "DBQ424",
   "DBQ930", "DBQ935", "DBQ940", "DBQ945",
-  "ECQ080", "ECQ090", "WHQ030E", "MCQ080E"
-)
+  "ECQ080", "ECQ090", "WHQ030E", "MCQ080E")
 
 # Variables with special response codes 77 and 99
 vars_77_99 <- c(
   "DMDMARTZ", "DMDBORN4", "DMDYRUSR",
-  "ALQ121", "ALQ142", "ALQ270", "ALQ280"
-)
+  "ALQ121", "ALQ142", "ALQ270", "ALQ280")
 
 # Variables with special response codes 777 and 999
 vars_777_999 <- c("ALQ130", "ALQ170")
 
 # Variables with special response codes 7777 and 9999
 vars_7777_9999 <- c(
-  "ECD070A", "ECD070B", "DBD381", "DBD411"
-)
+  "ECD070A", "ECD070B", "DBD381", "DBD411")
 
 # Variables with special response codes 777777 and 999999
 vars_777777_999999 <- c(
   "DBD030", "DBD041", "DBD050",
-  "DBD055", "DBD061"
-)
+  "DBD055", "DBD061")
 ```
 
 **Recoding special response codes**
@@ -90,22 +70,15 @@ nhanes_clean <- nhanes_clean %>%
   mutate(
     across(all_of(vars_7_9),
            ~ replace(.x, .x %in% c(7, 9), NA)),
-
     across(all_of(vars_77_99),
            ~ replace(.x, .x %in% c(77, 99), NA)),
-
     across(all_of(vars_777_999),
            ~ replace(.x, .x %in% c(777, 999), NA)),
-
     across(all_of(vars_7777_9999),
            ~ replace(.x, .x %in% c(7777, 9999), NA)),
-
     across(all_of(vars_777777_999999),
            ~ replace(.x, .x %in% c(777777, 999999), NA)),
-
-    DBQ073A = replace(DBQ073A, DBQ073A == 99 &
-                       !is.na(DBQ073A), NA)
-  )
+    DBQ073A = replace(DBQ073A, DBQ073A %in% 99, NA))
 ```
 
 **Verification**
@@ -114,8 +87,7 @@ nhanes_clean <- nhanes_clean %>%
 recoding_summary <- data.frame(
   variable = names(nhanes),
   missing_before = colSums(is.na(nhanes)),
-  missing_after = colSums(is.na(nhanes_clean))
-)
+  missing_after = colSums(is.na(nhanes_clean)))
 
 recoding_summary <- recoding_summary %>%
   mutate(n_recoded = missing_after - missing_before) %>%
@@ -128,106 +100,41 @@ recoding_summary
 ```{r}
 # Number of affected variables
 nrow(recoding_summary)
-
 # Total number of recoded values
 sum(recoding_summary$n_recoded)
-
-# Compare dataset dimensions
-dim(nhanes)
-dim(nhanes_clean)
 ```
 
 **Interpretation**
-A total of 796 numerical values across 38 variables were recoded as missing values according to the specified recoding rules.
-
-The dimensions of the dataset remained unchanged, with 11,933 participants and 486 variables. No participants or variables were removed during this preprocessing step.
-
-This step ensures that the targeted response codes are represented as missing information rather than numerical observations, provided that the recoding rules correspond to the NHANES documentation.
+A total of 796 numerical values across 38 variables were recoded as NA according to the specified recoding rules. No participants or variables were removed during this step.
 
 ### Handling meaningful special codes
-Some infant-feeding variables contain numerical codes that represent specific response categories rather than actual measurements.
-
-The value 666666 was investigated separately because it may contain meaningful information and should not automatically be treated as a missing response.
+Some infant-feeding variables contain special numerical codes that represent meaningful response categories rather than exact ages. Unlike codes for "Refused" or "Don't know", these values should not automatically be recoded as NA.
 
 ```{r}
 infant_vars <- c(
   "DBD030", "DBD041", "DBD050",
-  "DBD055", "DBD061"
-)
+  "DBD055", "DBD061")
 
 # Count occurrences of the special code
 colSums(nhanes_clean[infant_vars] == 666666,
         na.rm = TRUE)
 ```
 
-According to the NHANES documentation, the code 666666 represents an age above a variable-specific threshold. These values are therefore top-coded rather than missing responses.
-
-Indicator variables were created to preserve this information. The original codes were replaced by NA because the exact ages are unknown.
-
-```{r}
-# Preserve information about top-coded observations
-nhanes_clean <- nhanes_clean %>%
-  mutate(
-    across(
-      all_of(infant_vars),
-      ~ .x == 666666,
-      .names = "{.col}_topcoded"
-    )
-  )
-
-# Replace top-coded values in the numerical variables
-nhanes_clean <- nhanes_clean %>%
-  mutate(
-    across(
-      all_of(infant_vars),
-      ~ replace(.x, .x %in% 666666, NA)
-    )
-  )
-```
-
-**Verification**
-
-```{r}
-colSums(nhanes_clean[infant_vars] == 666666,
-        na.rm = TRUE)
-
-dim(nhanes_clean)
-```
-
 **Interpretation**
-A total of 21 top-coded values were identified across five infant-feeding variables. Five indicator variables were created to preserve the information about these observations.
-
-The original numerical codes were replaced by NA because the exact ages were unavailable. The infant-feeding variables require further evaluation
-before being used as continuous variables, as some other response codes may also represent specific categories rather than actual ages.
+A total of 21 occurrences of the special code 666666 were identified across five infant-feeding variables.
+These codes were retained to preserve the original information. The infant-feeding variables require additional variable-specific preprocessing before they can be used as quantitative features.
 
 Source: [NHANES Diet Behavior & Nutrition codebook](https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/DBQ_L.htm)
 
-The code 0 also denotes a special response (ongoing feeding or never received the food), rather than an exact feeding age. These codes are retained and must be interpreted using the diet questionnaire documentation before analysis.
-
 ### Handling uninformative variables
-During the exploratory analysis, completely missing variables and variables with only one unique non-missing value were identified.
-
-Completely missing variables contain no observed information and can therefore be removed. Constant variables were evaluated separately, as some may contain relevant information about measurement availability or the NHANES study design.
+The exploratory analysis identified completely missing variables and variables with only one unique non-missing value. Completely missing variables and fully constant variables provide no information that distinguishes participants and can therefore be removed. Constant variables containing missing values were evaluated separately.
 
 **Completely missing variables**
+The exploratory analysis identified BMIHEAD as a completely missing variable. Since it contains no observed information, this variable was removed.
 
 ```{r}
-# Identify completely missing variables
-all_missing_vars <- names(nhanes_clean)[
-  colSums(!is.na(nhanes_clean)) == 0
-]
-
-all_missing_vars
-```
-
-```{r}
-# Remove completely missing variables
 nhanes_clean <- nhanes_clean %>%
-  select(-all_of(all_missing_vars))
-```
-
-```{r}
-dim(nhanes_clean)
+  select(-BMIHEAD)
 ```
 
 **Constant variables**
@@ -236,32 +143,12 @@ dim(nhanes_clean)
 # Count unique non-missing values per variable
 n_unique <- sapply(
   nhanes_clean,
-  function(x) n_distinct(x, na.rm = TRUE)
-)
+  function(x) n_distinct(x, na.rm = TRUE))
 
 # Identify constant variables
 constant_vars <- names(n_unique[n_unique == 1])
 
 length(constant_vars)
-```
-
-```{r}
-# Examine constant variables and their descriptions
-constant_summary <- data.frame(
-  variable = constant_vars,
-  missing_pct = colMeans(
-    is.na(nhanes_clean[constant_vars])
-  ) * 100
-)
-
-constant_summary <- constant_summary %>%
-  left_join(
-    codebook %>% select(variable, label),
-    by = "variable"
-  ) %>%
-  select(variable, label, missing_pct)
-
-constant_summary
 ```
 
 Constant variables without missing values provide no information that distinguishes participants and were therefore removed.
@@ -270,9 +157,8 @@ Constant variables containing missing values were retained at this stage, as the
 
 ```{r}
 # Identify fully constant variables
-fully_constant_vars <- constant_summary %>%
-  filter(missing_pct == 0) %>%
-  pull(variable)
+fully_constant_vars <- constant_vars[
+  colSums(is.na(nhanes_clean[constant_vars])) == 0]
 
 fully_constant_vars
 ```
@@ -286,27 +172,24 @@ dim(nhanes_clean)
 ```
 
 **Interpretation**
+- One completely missing variable (BMIHEAD) was removed.
+- Of the 51 variables with only one unique non-missing value, only SDDSRVYR contained no missing values and was therefore removed.
+- The remaining 50 constant variables were retained for potential information about measurement availability or data quality, but will not be used as ordinary analysis features.
 
-One completely missing variable (BMIHEAD) and one fully constant variable (SDDSRVYR) were removed from the dataset.
-
-The remaining 50 variables with constant non-missing values were retained because their missingness patterns or comment codes may contain relevant information.
-
-After this preprocessing step, the dataset contains 11,933 participants and 489 variables.
+The dataset now contains 11,933 participants and 484 variables.
 
 ### Handling redundant variables
-Alternative units of the same laboratory measurement were identified using the exploration and codebook. Fasting durations, comment codes and different biological measurements were excluded. The candidate pairs below were screened for correlation and loss of observed measurements. The more complete representation was preferred; ties follow the codebook order. Correlation supports, but does not prove, equivalence after unit conversion.
+The exploratory analysis identified laboratory measurements expressed in different units. To avoid retaining redundant information, only one representation of each measurement was retained. The candidate variable pairs were evaluated based on their correlation and availability of observed values. The representation with fewer missing values was preferred.
 
 ```{r}
 unit_pairs <- tibble(
   keep = c("URXUMA", "URXUCR", "LBDHDD", "LBXTLG", "LBDLDL", "LBDLDLM", "LBDLDLN", "LBXTC", "LBXFER", "LBDRFO", "LBXIN", "LBXBPB", "LBXBCD", "LBXTHG", "LBXBSE", "LBXBMN", "LBXIHG", "LBXBGE", "LBXBGM", "LBXGLU", "LBDFOTSI", "LBX17H", "LBXAND", "LBXAMH", "LBXDHE", "LBXEST", "LBXESO", "LBXES1", "LBXPG4", "LBXTST", "LBXSAL", "LBXSBU", "LBXSCR", "LBXSGB", "LBXSGL", "LBXSIR", "LBXSPH", "LBXSTB", "LBXSCA", "LBXSCH", "LBXSTP", "LBXSTR", "LBXSUA", "LBXTFR"),
-  remove = c("URXUMS", "URXCRS", "LBDHDDSI", "LBDTRSI", "LBDLDLSI", "LBDLDMSI", "LBDLDNSI", "LBDTCSI", "LBDFERSI", "LBDRFOSI", "LBDINSI", "LBDBPBSI", "LBDBCDSI", "LBDTHGSI", "LBDBSESI", "LBDBMNSI", "LBDIHGSI", "LBDBGESI", "LBDBGMSI", "LBDGLUSI", "LBDFOT", "LBD17HSI", "LBDANDSI", "LBDAMHSI", "LBDDHESI", "LBDESTSI", "LBDESOSI", "LBDES1SI", "LBDPG4SI", "LBDTSTSI", "LBDSALSI", "LBDSBUSI", "LBDSCRSI", "LBDSGBSI", "LBDSGLSI", "LBDSIRSI", "LBDSPHSI", "LBDSTBSI", "LBDSCASI", "LBDSCHSI", "LBDSTPSI", "LBDSTRSI", "LBDSUASI", "LBDTFRSI")
-)
+  remove = c("URXUMS", "URXCRS", "LBDHDDSI", "LBDTRSI", "LBDLDLSI", "LBDLDMSI", "LBDLDNSI", "LBDTCSI", "LBDFERSI", "LBDRFOSI", "LBDINSI", "LBDBPBSI", "LBDBCDSI", "LBDTHGSI", "LBDBSESI", "LBDBMNSI", "LBDIHGSI", "LBDBGESI", "LBDBGMSI", "LBDGLUSI", "LBDFOT", "LBD17HSI", "LBDANDSI", "LBDAMHSI", "LBDDHESI", "LBDESTSI", "LBDESOSI", "LBDES1SI", "LBDPG4SI", "LBDTSTSI", "LBDSALSI", "LBDSBUSI", "LBDSCRSI", "LBDSGBSI", "LBDSGLSI", "LBDSIRSI", "LBDSPHSI", "LBDSTBSI", "LBDSCASI", "LBDSCHSI", "LBDSTPSI", "LBDSTRSI", "LBDSUASI", "LBDTFRSI"))
 
 unit_pairs <- unit_pairs %>%
   mutate(
     correlation = map2_dbl(keep, remove, ~ cor(nhanes_clean[[.x]], nhanes_clean[[.y]], use = "complete.obs")),
-    lost_values = map2_int(keep, remove, ~ sum(is.na(nhanes_clean[[.x]]) & !is.na(nhanes_clean[[.y]])))
-  )
+    lost_values = map2_int(keep, remove, ~ sum(is.na(nhanes_clean[[.x]]) & !is.na(nhanes_clean[[.y]]))))
 unit_pairs
 stopifnot(all(unit_pairs$correlation > 0.9), all(unit_pairs$lost_values == 0))
 nhanes_clean <- nhanes_clean %>% select(-all_of(unit_pairs$remove))
@@ -316,50 +199,10 @@ dim(nhanes_clean)
 All 44 candidate pairs passed the correlation and availability checks in the supplied CSV. Total bilirubin was retained in mg/dL because this representation contains 132 additional observations. The original dataset and the pair list retain the provenance of removed columns. Exact conversion factors have not been audited for every pair.
 
 ### Handling survey design variables
-
-Participant identifiers, strata, primary sampling units and survey weights are metadata, not biological features. File-specific weights were retained, including identical copies, to preserve their provenance. The appropriate weight and survey design must be selected according to the variables and eligible population in each analysis.
-
-```{r}
-weight_vars <- grep("^WT", names(nhanes_clean), value = TRUE)
-weight_summary <- tibble(variable = weight_vars,
-                         n_available = colSums(!is.na(nhanes_clean[weight_vars])))
-weight_summary
-```
-
-Unweighted analyses describe the observed sample; population inference requires appropriate survey methods.
+Participant identifiers (SEQN), strata (SDMVSTRA), primary sampling units (SDMVPSU) and survey weights were retained to preserve the NHANES study design.These variables will not be used as ordinary analysis features. Appropriate survey weights will be selected depending on the variables and study population included in each analysis.Unweighted analyses describe the observed sample, whereas population-level inference requires appropriate survey methods.
 
 ### Handling variable types
-During the exploratory analysis, most variables were found to be stored in numerical format. However, several variables represent categorical information rather than quantitative measurements.
-
-Correctly distinguishing between numerical and categorical variables is important to ensure appropriate statistical analysis and interpretation.
-
-Variables with a limited number of unique observed values were screened as potential categorical variables.
-
-```{r}
-# Count unique non-missing values
-n_unique <- sapply(
-  nhanes_clean,
-  function(x) n_distinct(x, na.rm = TRUE)
-)
-
-# Identify potential categorical variables
-potential_categorical <- names(
-  n_unique[n_unique >= 2 & n_unique <= 10]
-)
-
-# Examine variable descriptions
-categorical_summary <- data.frame(
-  variable = potential_categorical,
-  n_unique = n_unique[potential_categorical]
-) %>%
-  left_join(
-    codebook %>% select(variable, label, component),
-    by = "variable"
-  ) %>%
-  select(variable, label, component, n_unique)
-
-categorical_summary
-```
+The exploratory analysis showed that most variables were stored in numerical format, even when they represented categorical information. Based on the variable descriptions in the codebook, nominal variables were converted into factors and ordinal variables into ordered factors. Quantitative variables were retained in their numerical format.
 
 **Nominal variables**
 Nominal variables represent categories without a natural order. Based on the variable descriptions in the codebook, selected nominal variables were converted into factors.
@@ -391,8 +234,7 @@ nominal_vars <- c(
   "DBQ330", "DBQ360", "DBQ370", "DBQ390",
   "DBQ400", "DBQ421", "DBQ424", "DBQ930",
   "DBQ935", "DBQ940", "DBQ945", "ECQ080",
-  "ECQ090", "MCQ080E"
-)
+  "ECQ090", "MCQ080E")
 
 nhanes_clean <- nhanes_clean %>%
   mutate(across(all_of(nominal_vars), as.factor))
@@ -401,7 +243,6 @@ length(nominal_vars)
 ```
 
 **Ordinal variables**
-
 Ordinal variables represent categories with a natural order. Selected variables representing ordered categories were converted into ordered factors.
 
 ```{r}
@@ -412,8 +253,7 @@ ordinal_vars <- c(
   "DMDHREDZ",
   "DMDHSEDZ",
   "BPAOCSZ",
-  "BMDBMIC"
-)
+  "BMDBMIC")
 
 nhanes_clean <- nhanes_clean %>%
   mutate(across(all_of(ordinal_vars), as.ordered))
@@ -422,12 +262,9 @@ length(ordinal_vars)
 ```
 
 **Variables retained in their original format**
-
-Quantitative variables were retained in their numerical format, even when they contained only a limited number of unique values.
-
-Laboratory comment codes and examination quality indicators were retained in their original format, as they provide information about measurement quality and availability.
-
-Survey design variables were also retained in their original format. The previously created indicators for special infant-feeding responses were retained as logical variables.
+- Continuous and discrete quantitative variables were retained in their numerical format.
+- Laboratory comment codes and examination quality indicators were retained to preserve information about measurement quality and availability.
+- Participant identifiers and survey design variables were retained in their original format.
 
 **Verification**
 
@@ -439,135 +276,77 @@ table(sapply(nhanes_clean, function(x) class(x)[1]))
 ```
 
 ```{r}
-# Check selected categorical variables
-str(nhanes_clean %>%
-      select(RIAGENDR, RIDRETH3, DMDEDUC2,
-             DMDMARTZ, RIDEXPRG))
-```
-
-```{r}
-# Check missing values after factor conversion
-missing_after_conversion <- sum(is.na(nhanes_clean))
-
-missing_before_conversion
-missing_after_conversion
-
-# Number of additional missing values
-missing_after_conversion - missing_before_conversion
-```
-
-```{r}
-# Check dataset dimensions
-dim(nhanes_clean)
+# Check whether factor conversion introduced missing values
+sum(is.na(nhanes_clean)) - missing_before_conversion
 ```
 
 **Interpretation**
+- 47 nominal variables were converted into factors.
+- Seven ordinal variables were converted into ordered factors.
+- Quantitative variables, quality indicators and survey design variables were retained in their original format.
+- No additional missing values were introduced during factor conversion.
 
-A total of 159 potential categorical variables were identified based on the number of unique non-missing values.
-
-Based on the variable descriptions, 47 nominal variables and seven ordinal variables were converted into factors and ordered factors, respectively.
-
-Quantitative measurements, quality indicators and survey design variables were retained in their original format.
-
-The conversion did not introduce additional missing values or alter the dimensions of the dataset.
-
-The working dataset contains 11,933 participants and 445 variables, including 386 numerical variables, 47 nominal factors, seven ordered factors and five logical variables.
-
-### Handling repeated measurements 
-During the exploratory analysis, strong correlations were observed between repeated blood pressure measurements.
-
-To reduce the influence of random measurement variability, mean systolic blood pressure, mean diastolic blood pressure and mean pulse rate were calculated for each participant using the available measurements.
+### Handling repeated measurements
+The exploratory analysis revealed strong correlations between repeated blood pressure measurements. Mean systolic blood pressure, mean diastolic blood pressure and mean pulse rate were calculated using the available measurements to reduce the influence of random measurement variability.
 
 ```{r}
 nhanes_clean <- nhanes_clean %>%
   mutate(
     mean_SBP = rowMeans(
       select(., BPXOSY1, BPXOSY2, BPXOSY3),
-      na.rm = TRUE
-    ),
+      na.rm = TRUE),
     mean_DBP = rowMeans(
       select(., BPXODI1, BPXODI2, BPXODI3),
-      na.rm = TRUE
-    ),
+      na.rm = TRUE),
     mean_pulse = rowMeans(
       select(., BPXOPLS1, BPXOPLS2, BPXOPLS3),
-      na.rm = TRUE
-    )
-  ) %>%
+      na.rm = TRUE)) %>%
   mutate(
     across(
       c(mean_SBP, mean_DBP, mean_pulse),
-      ~ na_if(.x, NaN)
-    )
-  )
+      ~ na_if(.x, NaN)))
 ```
 
-When all repeated measurements were missing, the corresponding mean was recorded as NA.
-
-The original measurements were retained to preserve the available information.
+When all repeated measurements were missing, the corresponding mean was recorded as NA. The original measurements were retained to preserve the available information. The mean values will be preferred when a single representative measurement is required.
 
 **Verification**
 
 ```{r}
 summary(nhanes_clean %>%
           select(mean_SBP, mean_DBP, mean_pulse))
-
-dim(nhanes_clean)
 ```
-
 **Interpretation**
-
-Three new variables were successfully created, each containing 7,518 observed values and 4,415 missing values.
-
-The dataset now contains 11,933 participants and 448 variables. All original measurements and participants were retained.
+Three new variables were created, each containing 7,518 observed values and 4,415 missing values. All original measurements and participants were retained. The dataset now contains 11,933 participants and 443 variables.
 
 ### Handling top-coded values and LOD
-During the exploratory analysis, age (RIDAGEYR) and the family income-to-poverty ratio (INDFMPIR) were identified as top-coded variables.
-These values were retained because they represent valid observations, although their exact values are unknown above the respective thresholds.
-Laboratory measurements below the limit of detection (LOD) were retained as provided by NHANES, together with their corresponding comment codes.
-Variables with a high proportion of measurements below the LOD will be evaluated separately during feature selection for subsequent analyses.
+
+**Top-coded values**
+Age (RIDAGEYR) and the family income-to-poverty ratio (INDFMPIR) were retained as provided by NHANES. These values represent valid observations, although their exact values above the respective thresholds are unknown.
+
+**Limit of detection (LOD)**
+Laboratory measurements below the LOD were retained as provided by NHANES, together with their corresponding comment codes.Variables with a high proportion of measurements below the LOD will be evaluated during analysis-specific feature selection. 
+
 No participants or variables were removed, and no additional value substitution was performed during this step.
 
 ### Handling outliers
-
-IQR outliers are not automatically errors. As additional plausibility checks, the ranges of key quantitative measurements and agreement between repeated blood pressure readings were examined. The following screening checks flag measurements for review rather than imposing unvalidated clinical exclusion thresholds.
-
-```{r}
-summary(select(nhanes_clean, mean_SBP, mean_DBP, mean_pulse, BMXBMI, BMXHT, BMXWT, BMXWAIST, LBXGH, LBXSGL, LBXTC))
-sum(nhanes_clean$mean_DBP > nhanes_clean$mean_SBP, na.rm = TRUE)
-bp_readings <- nhanes_clean %>% select(BPXOSY1, BPXOSY2, BPXOSY3) %>% drop_na() %>%
-  mutate(range = pmax(BPXOSY1, BPXOSY2, BPXOSY3) - pmin(BPXOSY1, BPXOSY2, BPXOSY3))
-summary(bp_readings$range)
-```
+The exploratory analysis identified several potential outliers using the IQR method. However, extreme values do not necessarily represent measurement errors and may reflect relevant biological or clinical variation. Therefore, additional plausibility checks were performed on selected clinical measurements before deciding how to handle these observations.
 
 ```{r}
-ggplot(bp_readings, aes(BPXOSY1, BPXOSY3)) + geom_point(alpha = 0.25) +
-  geom_abline(linetype = "dashed") + theme_minimal() +
-  labs(x = "First SBP (mmHg)", y = "Third SBP (mmHg)", title = "Agreement between repeated BP measurements")
+# Check for physiologically inconsistent blood pressure values
+sum(nhanes_clean$mean_DBP > nhanes_clean$mean_SBP,
+    na.rm = TRUE)
 ```
 
-```{r}
-ggplot(nhanes_clean, aes(LBXSGL, LBXGH)) + geom_point(alpha = 0.25, na.rm = TRUE) +
-  theme_minimal() + labs(x = "Serum glucose (mg/dL)", y = "HbA1c (%)", title = "Relationship between glucose and HbA1c")
-```
-
-Agreement supports biological plausibility but cannot establish that individual extreme values are error-free. No observations are automatically removed; influential observations will be evaluated in their analysis context.
+- No physiologically inconsistent mean blood pressure values were identified.
+- Potential outliers identified during exploration were retained because extreme values may represent genuine biological or clinical variation.
+- No automatic outlier removal or winsorization was performed.
+- Influential observations will be evaluated within the context of subsequent analyses.
 
 ### Handling missing data
-During the exploratory analysis, substantial missingness was observed across the dataset. A considerable proportion of missing values was related to the NHANES study design, including examination participation, age-dependent eligibility and laboratory testing in specific subpopulations.
-
-Therefore, no global imputation or participant exclusion based on missingness was performed.
-Removing participants or variables based on a general missingness threshold could result in unnecessary loss of information relevant to subsequent analyses.
-Missing data will instead be handled separately in Parts 2, 3 and 4, depending on the selected study population, variables and analytical methods.
+The exploratory analysis showed that missingness was strongly associated with examination status, age and the NHANES study design.No general imputation was performed, as many missing values reflect measurements that were not performed or were not applicable to certain participants.No additional participants or variables were excluded based on missingness at this stage. Missing data will be handled separately for each subsequent analysis, depending on the selected variables, study population and analytical method.
 
 ### Transformations and scaling
-During the exploratory analysis, several continuous variables showed right-skewed distributions. Furthermore, measurements were expressed in different units and on different numerical scales.
-
-However, the need for transformation and scaling depends on the selected variables and the requirements of the analytical method.
-Therefore, no general transformation or scaling was applied to the working dataset.
-
-For machine learning applications, preprocessing parameters will be estimated using the training data only to prevent data leakage.
-Transformations and scaling will be performed separately when required by subsequent analyses.
+The exploratory analysis identified right-skewed distributions and differences in measurement scales. No general transformation or scaling was applied, as the need for these procedures depends on the selected variables and analytical methods.Transformations and scaling will be performed separately when required by subsequent analyses.For machine learning, preprocessing parameters will be estimated using the training data only to prevent data leakage.
 
 ### Summary of preprocessing decisions 
 
@@ -595,16 +374,18 @@ After preprocessing, the dataset contains 11,933 participants and 448 variables,
 The original dataset remains unchanged, and no participants were excluded during general preprocessing.
 
 ## Quality control after preprocessing
-
 ### Data integrity and before/after comparison
 
 ```{r}
 stopifnot(identical(nhanes$SEQN, nhanes_clean$SEQN),
-          !anyNA(nhanes_clean$SEQN), !anyDuplicated(nhanes_clean$SEQN))
+          !anyNA(nhanes_clean$SEQN),
+          !anyDuplicated(nhanes_clean$SEQN))
+
 tibble(dataset = c("Raw", "Preprocessed"),
        participants = c(nrow(nhanes), nrow(nhanes_clean)),
        variables = c(ncol(nhanes), ncol(nhanes_clean)),
-       missing_pct = c(mean(is.na(nhanes)), mean(is.na(nhanes_clean))) * 100)
+       missing_pct = c(mean(is.na(nhanes)),
+                       mean(is.na(nhanes_clean))) * 100)
 ```
 
 Overall missingness percentages have different denominators after column selection and should not be interpreted as a direct measure of improvement.
@@ -616,8 +397,7 @@ recoding_summary %>% slice_max(n_recoded, n = 10) %>%
 ```
 
 ### Biological and technical patterns: PCA
-
-A temporary subset of examined adults is used because routine measurements are more comparable within this population. A broad panel of routine measures is selected independently of the later research question. Complete cases are used only for this exploratory PCA; no changes are made to the shared dataset. Standardisation is necessary because the measurements have different scales. The PCA is descriptive, not a formal test of batch effects.
+PCA was performed on a selection of routine clinical measurements in examined adults to explore potential biological and technical patterns.Only participants with complete data for the selected variables were included. The variables were standardised because they were measured on different scales. This exploratory analysis did not modify the general preprocessed dataset.
 
 ```{r}
 pca_panel <- c("LBXWBCSI", "LBXHGB", "LBXMCVSI", "LBXPLTSI", "LBXSATSI", "LBXSASSI", "LBXSAL", "LBXSCR", "LBXSGL", "LBXSUA", "LBDHDD", "LBXTC", "LBXSTR", "LBXGH", "LBXHSCRP", "LBXVIDMS", "mean_SBP", "mean_DBP", "BMXBMI", "BMXHT")
@@ -648,30 +428,20 @@ sort(abs(pca$rotation[, 1]), decreasing = TRUE)[1:5]
 sort(abs(pca$rotation[, 2]), decreasing = TRUE)[1:5]
 ```
 
-**Interpretation to complete after running:** report the included sample size, explained variance, main loadings and whether visible patterns differ by sex, age, period or session. Complete-case selection may affect the observed patterns. Absence of visible separation in the first two PCs does not exclude technical effects, and no global batch correction is justified solely by this plot.
+**Interpretation**
+- Special-code recoding improved data quality by preventing invalid response codes from being interpreted as valid numerical observations.
+- PC1 and PC2 explained 14.2% and 12.2% of the total variance, respectively (26.4% combined).
+- PC1 was mainly associated with metabolic measurements, whereas PC2 was mainly associated with haematological and physiological measurements.
+- Partial separation between males and females was observed, particularly along PC2, suggesting that biological differences contribute to the observed variation.
+- No clear separation was observed according to examination period or examination session.
 
-### Technical factors for individual measurements
-
-```{r}
-ggplot(adults, aes(PHDSESNZ, LBXSGL)) + geom_boxplot(na.rm = TRUE) + theme_minimal() + labs(x = "Examination session code", y = "Serum glucose (mg/dL)")
-ggplot(adults, aes(RIDEXMON, LBXVIDMS)) + geom_boxplot(na.rm = TRUE) + theme_minimal() + labs(x = "Examination period", y = "Vitamin D (nmol/L)")
-```
-
-Session is not identical to fasting status. Differences may also reflect population composition or season. Interpret the plots before deciding whether adjustment is appropriate.
+Overall, the PCA revealed biological patterns without clear evidence of technical clustering in the first two principal components. Therefore, no additional correction for technical factors was applied during general preprocessing. However, technical effects cannot be completely excluded.
 
 ## Summary and suitability for further analysis
-
-```{r}
-tibble(variable = pca_panel, available_pct = 100 * colMeans(!is.na(adults[pca_panel])))
-dim(nhanes_clean)
-```
-
-The general working dataset preserves all participants and retains the original clinical scales. Routine measurements may support multivariable analyses, whereas specialised subsamples require additional eligibility, missingness and survey-weight decisions. Cross-sectional associations cannot establish causation. The final sample sizes and model suitability must be determined separately for Parts 2, 3 and 4.
+The preprocessed dataset retains all participants and preserves the original clinical measurement scales. General data quality issues were addressed, resulting in a dataset suitable as a starting point for subsequent analyses. Additional participant selection, feature selection, missing data handling, transformations and survey-weight selection will be performed when required in Parts 2, 3 and 4.
 
 ## Saving the preprocessed dataset
-
-The RDS file preserves factor types. The raw CSV files are not overwritten. Run the full document from a fresh session before exporting; finalise the response-code and unit-conversion checks before using the output for submission.
-
+The preprocessed dataset was saved in RDS and CSV format for subsequent analyses in R and Python, respectively. The RDS format preserves the variable types defined during preprocessing. The original raw data files remain unchanged.
 ```{r}
 dir.create(here::here("data", "processed"), recursive = TRUE, showWarnings = FALSE)
 saveRDS(nhanes_clean, here::here("data", "processed", "nhanes_preprocessed.rds"))
