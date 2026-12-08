@@ -1,6 +1,10 @@
 ---
 title: "LSABD group project – Part 1b: preprocessing"
+<<<<<<< HEAD
 author: "Group 5"
+=======
+author: "Group PG 5"
+>>>>>>> 07679bdede44ff8b51b862b05a43b4616d39364e
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -418,7 +422,7 @@ sort(abs(pca$rotation[, 2]), decreasing = TRUE)[1:5]
 ```
 
 **Interpretation**
-- Special-code recoding improved data quality by preventing invalid response codes from being interpreted as valid numerical observations. --> zou je dze zin niet best verplaatsen net onder de grafiekchunk op regel 376-380 want dit gaat niet echt over de PCA maar over de recoding.
+- Special-code recoding improved data quality by preventing invalid response codes from being interpreted as valid numerical observations. --> zou je deze zin niet best verplaatsen net onder de grafiekchunk op regel 376-380 want dit gaat niet echt over de PCA maar over de recoding.
 - PC1 and PC2 explained 14.2% and 12.2% of the total variance, respectively (26.4% combined).
 - PC1 was mainly associated with metabolic measurements, whereas PC2 was mainly associated with haematological and physiological measurements.
 - Partial separation between males and females was observed, particularly along PC2, suggesting that biological differences contribute to the observed variation.
