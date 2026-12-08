@@ -19,12 +19,12 @@ paths <- list(
   tables       = here("results", "tables")
 )
 
-# ---- Colours and plot theme --------------------------------------------------
-# Colourblind-safe palette (Okabe-Ito); unnamed, so scale_*_manual() matches by position
+# ---- House style -------------------------------------------------------------
+source(here("R", "style.R"))   # colours, ggplot theme and scales (see the style guide)
+
+# Old palette, only used by 04 and 05 until they are switched to the house style
 okabe_ito <- c("#E69F00", "#56B4E9", "#009E73", "#0072B2", "#D55E00",
                "#CC79A7", "#F0E442", "#000000", "#999999")
-sex_colours <- c(Men = okabe_ito[2], Women = okabe_ito[1])
-theme_set(theme_classic(base_size = 11))
 
 # ---- Loading data ------------------------------------------------------------
 
@@ -60,11 +60,12 @@ study_population <- function(data) {
 
 # ---- Saving output -----------------------------------------------------------
 
-#' Save a ggplot as PNG and PDF in results/figures/, e.g. "fig_04_volcano".
+#' Save a ggplot as PNG (300 dpi) and PDF in results/figures/, e.g. "fig_04_volcano".
 save_figure <- function(plot, name, width = 8, height = 5) {
   dir.create(paths$figures, recursive = TRUE, showWarnings = FALSE)
+  png_device <- if (requireNamespace("ragg", quietly = TRUE)) ragg::agg_png else "png"
   ggsave(file.path(paths$figures, paste0(name, ".png")), plot,
-         width = width, height = height, dpi = 300)
+         width = width, height = height, dpi = 300, device = png_device, bg = lsabd$bg)
   ggsave(file.path(paths$figures, paste0(name, ".pdf")), plot,
          width = width, height = height, device = cairo_pdf)
   invisible(plot)
