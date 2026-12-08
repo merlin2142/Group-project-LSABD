@@ -1,6 +1,6 @@
 ---
 title: "LSABD group project – Part 1b: preprocessing"
-author: "Group XX"
+author: "Group 5"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -194,10 +194,10 @@ nhanes_clean <- nhanes_clean %>% select(-all_of(unit_pairs$remove))
 dim(nhanes_clean)
 ```
 
-All 44 candidate pairs passed the correlation and availability checks in the supplied CSV. Total bilirubin was retained in mg/dL because this representation contains 132 additional observations. The original dataset and the pair list retain the provenance of removed columns. Exact conversion factors have not been audited for every pair.
+All 44 candidate pairs passed the correlation and availability checks in the supplied CSV. Total bilirubin was retained in mg/dL because this representation contains 132 additional observations. The original dataset and the pair list retain the provenance of removed columns. 
 
 ### Handling survey design variables
-Participant identifiers (SEQN), strata (SDMVSTRA), primary sampling units (SDMVPSU) and survey weights were retained to preserve the NHANES study design.These variables will not be used as ordinary analysis features. Appropriate survey weights will be selected depending on the variables and study population included in each analysis.Unweighted analyses describe the observed sample, whereas population-level inference requires appropriate survey methods.
+Participant identifiers (SEQN), strata (SDMVSTRA), primary sampling units (SDMVPSU) and survey weights were retained to preserve the NHANES study design. These variables will not be used as ordinary analysis features. Appropriate survey weights will be selected depending on the variables and study population included in each analysis. Unweighted analyses describe the observed sample, whereas population-level inference requires appropriate survey methods.
 
 ### Handling variable types
 The exploratory analysis showed that most variables were stored in numerical format, even when they represented categorical information. Based on the variable descriptions in the codebook, nominal variables were converted into factors and ordinal variables into ordered factors. Quantitative variables were retained in their numerical format.
@@ -322,7 +322,7 @@ Three new variables were created, each containing 7,518 observed values and 4,41
 Age (RIDAGEYR) and the family income-to-poverty ratio (INDFMPIR) were retained as provided by NHANES. These values represent valid observations, although their exact values above the respective thresholds are unknown.
 
 **Limit of detection (LOD)**
-Laboratory measurements below the LOD were retained as provided by NHANES, together with their corresponding comment codes.Variables with a high proportion of measurements below the LOD will be evaluated during analysis-specific feature selection. 
+Laboratory measurements below the LOD were retained as provided by NHANES, together with their corresponding comment codes. Variables with a high proportion of measurements below the LOD will be evaluated during analysis-specific feature selection. 
 
 No participants or variables were removed, and no additional value substitution was performed during this step.
 
@@ -341,10 +341,10 @@ sum(nhanes_clean$mean_DBP > nhanes_clean$mean_SBP,
 - Influential observations will be evaluated within the context of subsequent analyses.
 
 ### Handling missing data
-The exploratory analysis showed that missingness was strongly associated with examination status, age and the NHANES study design.No general imputation was performed, as many missing values reflect measurements that were not performed or were not applicable to certain participants.No additional participants or variables were excluded based on missingness at this stage. Missing data will be handled separately for each subsequent analysis, depending on the selected variables, study population and analytical method.
+The exploratory analysis showed that missingness was strongly associated with examination status, age and the NHANES study design. No general imputation was performed, as many missing values reflect measurements that were not performed or were not applicable to certain participants. No additional participants or variables were excluded based on missingness at this stage. Missing data will be handled separately for each subsequent analysis, depending on the selected variables, study population and analytical method.
 
 ### Transformations and scaling
-The exploratory analysis identified right-skewed distributions and differences in measurement scales. No general transformation or scaling was applied, as the need for these procedures depends on the selected variables and analytical methods.Transformations and scaling will be performed separately when required by subsequent analyses.For machine learning, preprocessing parameters will be estimated using the training data only to prevent data leakage.
+The exploratory analysis identified right-skewed distributions and differences in measurement scales. No general transformation or scaling was applied, as the need for these procedures depends on the selected variables and analytical methods. Transformations and scaling will be performed separately when required by subsequent analyses. For machine learning, preprocessing parameters will be estimated using the training data only to prevent data leakage.
 
 ### Summary of preprocessing decisions 
 
@@ -352,7 +352,7 @@ The preprocessing steps were based on the findings of the exploratory analysis. 
 
 General data quality issues were addressed, whereas analysis-specific preprocessing decisions were postponed until Parts 2, 3 and 4.
 
-After preprocessing, the dataset contains 11,933 participants and 448 variables, compared with 11,933 participants and 486 variables in the original dataset.
+After preprocessing, the dataset contains 11,933 participants and 448 variables, compared with 11,933 participants and 486 variables in the original dataset.--> moet het hier niet "After preprocessing, the dataset contains 11,933 participants and 443 variables, compared with 11,933 participants and 486 variables in the original dataset." zijn?  
 
 The original dataset remains unchanged, and no participants were excluded during general preprocessing.
 
@@ -380,7 +380,7 @@ recoding_summary %>% slice_max(n_recoded, n = 10) %>%
 ```
 
 ### Biological and technical patterns: PCA
-PCA was performed on a selection of routine clinical measurements in examined adults to explore potential biological and technical patterns.Only participants with complete data for the selected variables were included. The variables were standardised because they were measured on different scales. This exploratory analysis did not modify the general preprocessed dataset.
+PCA was performed on a selection of routine clinical measurements in examined adults to explore potential biological and technical patterns. Only participants with complete data for the selected variables were included. The variables were standardised because they were measured on different scales. This exploratory analysis did not modify the general preprocessed dataset.
 
 ```{r}
 pca_panel <- c("LBXWBCSI", "LBXHGB", "LBXMCVSI", "LBXPLTSI", "LBXSATSI", "LBXSASSI", "LBXSAL", "LBXSCR", "LBXSGL", "LBXSUA", "LBDHDD", "LBXTC", "LBXSTR", "LBXGH", "LBXHSCRP", "LBXVIDMS", "mean_SBP", "mean_DBP", "BMXBMI", "BMXHT")
@@ -392,6 +392,12 @@ pca <- prcomp(pca_input[keep, ], center = TRUE, scale. = TRUE)
 variance <- 100 * pca$sdev^2 / sum(pca$sdev^2)
 round(variance[1:5], 1)
 ```
+
+ik zou regel 388 vervangen door volgende code (en daarna opnieuw knitten en regel 422-424 aanpassen aan de nieuwe percentages dat we uitkomen):
+skewed_vars <- c("LBXSATSI", "LBXSASSI", "LBXSGL", "LBXSTR", "LBXGH", "LBXHSCRP", "LBXSCR")
+pca_input <- adults %>% select(all_of(pca_panel)) %>%
+  mutate(across(all_of(skewed_vars), log))
+en dan op regel 383 toevoegen: "Right-skewed laboratory variables were log-transformed before standardisation." 
 
 ```{r}
 pca_scores <- as_tibble(pca$x[, 1:2]) %>% mutate(
@@ -412,11 +418,11 @@ sort(abs(pca$rotation[, 2]), decreasing = TRUE)[1:5]
 ```
 
 **Interpretation**
-- Special-code recoding improved data quality by preventing invalid response codes from being interpreted as valid numerical observations.
+- Special-code recoding improved data quality by preventing invalid response codes from being interpreted as valid numerical observations. --> zou je dze zin niet best verplaatsen net onder de grafiekchunk op regel 376-380 want dit gaat niet echt over de PCA maar over de recoding.
 - PC1 and PC2 explained 14.2% and 12.2% of the total variance, respectively (26.4% combined).
 - PC1 was mainly associated with metabolic measurements, whereas PC2 was mainly associated with haematological and physiological measurements.
 - Partial separation between males and females was observed, particularly along PC2, suggesting that biological differences contribute to the observed variation.
-- No clear separation was observed according to examination period or examination session.
+- No clear separation was observed according to examination period or examination session. --> hier nog toevoegen: "Note that examination session is partly confounded with fasting status, as morning participants were asked to fast."
 
 Overall, the PCA revealed biological patterns without clear evidence of technical clustering in the first two principal components. Therefore, no additional correction for technical factors was applied during general preprocessing. However, technical effects cannot be completely excluded.
 
@@ -429,5 +435,6 @@ The preprocessed dataset was saved in RDS and CSV format for subsequent analyses
 dir.create(here::here("data", "processed"), recursive = TRUE, showWarnings = FALSE)
 saveRDS(nhanes_clean, here::here("data", "processed", "nhanes_preprocessed.rds"))
 ```
-
-
+Ofwel moeten we toevoegen na regel 436: 
+write_csv(nhanes_clean, here::here("data", "processed", "nhanes_preprocessed.csv"))
+of we schrappen op regel 433 "and CSV" en "And python, respectively" omdat we geen Python gebruiken toch? 
