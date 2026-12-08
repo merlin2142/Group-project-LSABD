@@ -1,11 +1,13 @@
 ---
-title: "LSABD group project - Part 1a: exploration"
-output: 
+title: "LSABD group project – Part 1a: exploration"
+author: "Group PG 5"
+date: "`r Sys.Date()`"
+output:
   html_document:
-    toc: TRUE
-    toc_float: TRUE
-    number_sections: TRUE
-date: "2026-11-22"
+    toc: true
+    toc_float: true
+    number_sections: true
+    code_folding: show
 ---
 
 # PART 1: EXPLORE, PREPROCESS AND QUALITY-CONTROL THE DATA
@@ -13,16 +15,15 @@ date: "2026-11-22"
 ## Setup 
 ### loading packages
 ```{r}
-library(tidyverse)
+source(here::here("R", "utils.R"))   # tidyverse, paths and loading functions
 ```
 
 ### Importing the datasets
 The NHANES dataset and its corresponding codebook were imported. The original dataset remains unchanged during the exploratory analysis.
 
 ```{r}
-nhanes <- read_csv(here::here("data", "raw", "NHANES_20212023_merged_filtered_1.csv"),
-                   guess_max = 20000)
-codebook <- read_csv(here::here("data", "raw", "NHANES_20212023_codebook_filtered_1.csv"))
+nhanes   <- load_raw_data()
+codebook <- load_codebook()   # the codebook is Windows-1252 encoded
 ```
 
 ## Dataset description

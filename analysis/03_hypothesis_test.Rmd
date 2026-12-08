@@ -1,6 +1,6 @@
 ---
 title: "LSABD group project – Part 2: research question and hypothesis test"
-author: "Group XX"
+author: "Group PG 5"
 date: "`r Sys.Date()`"
 output:
   html_document:
