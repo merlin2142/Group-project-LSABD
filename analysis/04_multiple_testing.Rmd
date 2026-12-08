@@ -1,6 +1,6 @@
 ---
 title: "LSABD group project – Part 3: multiple testing study"
-author: "Group XX"
+author: "Group PG 5"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -10,77 +10,290 @@ output:
     code_folding: show
 ---
 
-<!--
-PURPOSE  Test one contrast across at least 20 features, with multiple testing
-         correction.
-INPUT    data/processed/nhanes_clean.csv (via load_clean_data())
-OUTPUT   results/figures/fig_04_*, results/tables/tab_04_*
-OWNER    Person 3
-
-ASSIGNMENT REQUIREMENTS
-  - define ONE contrast of interest and the model used per feature
-  - remove uninformative features BEFORE testing, with a criterion that does
-    not depend on the group labels; report how many features were tested
-  - apply multiple testing correction (FDR / Benjamini-Hochberg for exploratory work)
-  - at least one visualisation (e.g. volcano plot)
-  - correct interpretation (an FDR-adjusted p-value is not a per-test p-value)
--->
-
 ```{r setup, include = FALSE}
 source(here::here("R", "utils.R"))
-knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
-                      fig.width = 8, fig.height = 5, dpi = 150)
+library(ggrepel)
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, dpi = 150)
 ```
 
-```{r load}
-nhanes <- load_clean_data()
+# Aim
+
+Part 3 tests one contrast across many features and corrects for multiple testing.
+Building on the research question of Part 2 (HbA1c as outcome), we ask:
+
+> Which laboratory and examination features differ between adults with HbA1c in the
+> diabetes range and adults with a normal HbA1c, independently of age, sex and smoking?
+
+# Data and contrast
+
+The preprocessed data of Part 1b and the study population of Part 2 are used: examined
+participants aged 20 or older, without a confirmed pregnancy.
+
+The two groups are defined by the clinical cut-offs of the American Diabetes Association,
+fixed before any test: **normal** (HbA1c < 5.7 %) and **diabetes range** (HbA1c ≥ 6.5 %).
+Participants with prediabetes (5.7–6.4 %) are left out for a clean contrast.
+
+```{r data}
+nhanes   <- load_preprocessed()
+codebook <- load_codebook()
+
+adults <- study_population(nhanes) %>%
+  mutate(group = case_when(LBXGH < 5.7  ~ "Normal",
+                           LBXGH >= 6.5 ~ "Diabetes range"),
+         group = factor(group, levels = c("Normal", "Diabetes range")))
+
+contrast_data <- adults %>% filter(!is.na(group), !is.na(LBXCOT))
+count(contrast_data, group)
 ```
 
-# Contrast and model
+# Feature selection (label-independent)
 
-<!-- TODO: which two groups are compared, and why? Which model per feature
-     (e.g. log(feature) ~ group + age + sex)? -->
+Candidate features are all examination and laboratory measurements in the preprocessed
+data, plus the mean blood pressure and pulse made in Part 1b. Features are removed in two
+steps, and **neither step looks at the groups**:
 
-# Feature filtering (label-independent)
+1. **By meaning.** Variables that are not a measurement (survey weights, LOD comment codes,
+   categorical results, fasting time), measurements recorded twice (the three single blood pressure
+   readings, replaced by their mean; total cholesterol and red cell folate measured in two
+   panels) and variables that are part of the research question: HbA1c and glucose define
+   the contrast, body size is the topic of Part 2, cotinine is a covariate, and sex hormones
+   differ so much between men and women that they need a separate analysis per sex.
+2. **By data quality**, computed in the whole study population: more than 20 % missing
+   (mostly panels measured in a subsample only), more than 50 % below the limit of
+   detection (LOD), more than 90 % of participants sharing one value, or fewer than 10
+   distinct values.
 
-<!-- TODO: e.g. continuous lab/exam features, < 20 % missing, < 50 % below LOD,
-     no unit duplicates; drop features that define the groups.
-     Report: features before filtering -> features tested. -->
+```{r candidates}
+mean_bp <- tibble(variable = c("mean_SBP", "mean_DBP", "mean_pulse"),
+                  label    = c("Systolic blood pressure", "Diastolic blood pressure", "Pulse"),
+                  file     = "BPXO_L")
 
-```{r filtering}
+candidates <- codebook %>%
+  filter(component %in% c("Examination", "Laboratory"), variable %in% names(nhanes)) %>%
+  select(variable, label, file) %>%
+  bind_rows(mean_bp) %>%
+  mutate(is_comment = str_detect(label, regex("comment|cmt|comt|status code", ignore_case = TRUE)))
 ```
 
-# Testing
+The percentage below the LOD comes from the NHANES comment codes (1 = below the LOD). Each
+comment code follows its measurement in the codebook, so it is linked to the nearest
+preceding measurement of the same file.
 
-<!-- TODO: fit the model per feature (map() over features, or limma);
-     collect estimate, CI, p-value in one table. -->
+```{r lod}
+measures <- candidates %>% mutate(position = row_number()) %>% filter(!is_comment)
 
-```{r testing}
+below_lod <- candidates %>%
+  mutate(position = row_number()) %>%
+  filter(is_comment, file != "BPXO_L") %>%
+  mutate(variable_measured = map2_chr(position, file, \(p, f) {
+           m <- filter(measures, file == f, position < p)
+           if (nrow(m) == 0) NA_character_ else m$variable[which.max(m$position)]
+         }),
+         pct_below_lod = map_dbl(variable, \(v) 100 * mean(adults[[v]] == 1, na.rm = TRUE))) %>%
+  group_by(variable = variable_measured) %>%
+  summarise(pct_below_lod = max(pct_below_lod))
+```
+
+```{r filter}
+recorded_twice   <- c(paste0("BPXOSY", 1:3), paste0("BPXODI", 1:3), paste0("BPXOPLS", 1:3),
+                      "LBXSCH",     # total cholesterol, also measured in the lipid panel (LBXTC)
+                      "LBDRF7SI")   # red cell folate as sum of forms, also measured as total (LBDRFO)
+research_question <- c("LBXGH", "LBXSGL", "LBXGLU", "LBXIN", "LBXCOT", "LBXHCOT")
+research_files    <- c("BMX_L", "TST_L")   # body size, sex hormones
+
+mode_share <- function(x) { x <- x[!is.na(x)]; 100 * max(table(x)) / length(x) }
+
+screening <- candidates %>%
+  left_join(below_lod, by = "variable") %>%
+  mutate(
+    is_numeric    = map_lgl(variable, \(v) is.numeric(adults[[v]])),
+    pct_missing   = map_dbl(variable, \(v) 100 * mean(is.na(adults[[v]]))),
+    pct_below_lod = replace_na(pct_below_lod, 0),
+    n_distinct    = map_int(variable, \(v) n_distinct(adults[[v]], na.rm = TRUE)),
+    pct_one_value = map_dbl(variable, \(v) if (is.numeric(adults[[v]])) mode_share(adults[[v]]) else NA),
+    removed_because = case_when(
+      str_starts(variable, "WT")         ~ "survey weight",
+      is_comment                         ~ "LOD comment code",
+      !is_numeric                        ~ "categorical result",
+      file == "FASTQX_L"                 ~ "fasting time (technical)",
+      variable %in% recorded_twice       ~ "measurement recorded twice",
+      variable %in% research_question |
+        file %in% research_files         ~ "part of the research question",
+      n_distinct < 10                    ~ "fewer than 10 distinct values",
+      pct_missing > 20                   ~ "more than 20 % missing",
+      pct_below_lod > 50                 ~ "more than 50 % below the LOD",
+      pct_one_value > 90                 ~ "more than 90 % one value"
+    )
+  )
+
+steps <- c("survey weight", "LOD comment code", "categorical result", "fasting time (technical)",
+           "measurement recorded twice", "part of the research question", "fewer than 10 distinct values",
+           "more than 20 % missing", "more than 50 % below the LOD", "more than 90 % one value")
+screening <- mutate(screening, removed_because = factor(removed_because, levels = steps))
+features  <- screening %>% filter(is.na(removed_because))
+
+screening %>%
+  count(removed_because) %>%
+  mutate(removed_because = replace_na(as.character(removed_because), "→ tested")) %>%
+  knitr::kable(col.names = c("Removed because", "Features"),
+               caption = sprintf("%d candidate features, %d tested", nrow(screening), nrow(features)))
+```
+
+**`r nrow(features)` features are tested.**
+
+# Model per feature
+
+Each feature is modelled with a linear regression:
+
+`feature ~ group + age + sex + log(cotinine)`
+
+The diabetes-range group is on average older and contains more men than the normal group,
+and age, sex and smoking shift many laboratory values by themselves; they are therefore
+adjusted for. Strongly skewed features (|skewness| > 1) are log-transformed first, and every
+feature is standardised, so the group coefficient is the **adjusted difference in standard
+deviations** and comparable across features.
+
+```{r test}
+test_feature <- function(v, data = contrast_data) {
+  x <- data[[v]]
+  if (abs(skewness(x)) > 1) {
+    offset <- if (min(x, na.rm = TRUE) <= 0) min(x[x > 0], na.rm = TRUE) / 2 else 0
+    x <- log(x + offset)
+  }
+  data$y <- as.numeric(scale(x))
+  fit     <- lm(y ~ group + RIDAGEYR + RIAGENDR + log(LBXCOT), data = data)
+  fit_bmi <- update(fit, . ~ . + BMXBMI)   # sensitivity analysis
+  broom::tidy(fit, conf.int = TRUE) %>%
+    filter(term == "groupDiabetes range") %>%
+    transmute(variable = v, n = nobs(fit), estimate, conf.low, conf.high, p.value,
+              estimate_bmi = coef(fit_bmi)[["groupDiabetes range"]],
+              p_bmi = summary(fit_bmi)$coefficients["groupDiabetes range", 4])
+}
+
+results <- map_dfr(features$variable, test_feature)
 ```
 
 # Multiple testing correction
 
-<!-- TODO: p.adjust(method = "BH"); number of significant features at FDR 0.05;
-     save the table with save_table(). -->
+With `r nrow(features)` tests at α = 0.05, about `r round(0.05 * nrow(features))` false
+positives would be expected by chance alone. The Benjamini–Hochberg (BH) procedure controls
+the **false discovery rate** (FDR) at 5 %: among the features called significant, at most
+5 % are expected to be false positives. A BH-adjusted p-value (q-value) is therefore a
+statement about the list of hits, not the probability that one particular feature is a false
+positive.
 
 ```{r correction}
+short_names <- c(URDACT = "Urine albumin/creatinine ratio", LBDHDD = "HDL cholesterol",
+                 LBXHSCRP = "CRP", LBXSATSI = "ALT", LBXSASSI = "AST", LBXSGTSI = "GGT",
+                 LBXSAPSI = "Alkaline phosphatase", LBXMCVSI = "MCV", LBXMCHSI = "MCH",
+                 LBXMC = "MCHC", LBXRDW = "RDW", LBXCH = "Butyrylcholinesterase concentration",
+                 LBXVIDMS = "Vitamin D (total)", LBXVD3MS = "Vitamin D3", LBXVE3MS = "Vitamin D3 epimer",
+                 mean_pulse = "Pulse", mean_SBP = "Systolic blood pressure",
+                 mean_DBP = "Diastolic blood pressure")
+
+results <- results %>%
+  left_join(select(features, variable, label), by = "variable") %>%
+  mutate(name = coalesce(short_names[variable],
+                         str_remove(label, ",? ?(refrigerated|refrig) serum") %>%
+                           str_remove("\\s*\\([^()]*\\)$")),
+         q_bh = p.adjust(p.value, "BH"),
+         q_by = p.adjust(p.value, "BY"),
+         q_bmi = p.adjust(p_bmi, "BH"),
+         significant = q_bh < 0.05) %>%
+  select(variable, name, n, estimate, conf.low, conf.high, p.value, q_bh, q_by,
+         estimate_bmi, q_bmi, significant) %>%
+  arrange(p.value)
+
+save_table(results, "tab_04_results")
+
+tibble(`Significant (BH, FDR 5 %)` = sum(results$significant),
+       Higher = sum(results$significant & results$estimate > 0),
+       Lower  = sum(results$significant & results$estimate < 0),
+       `Benjamini–Yekutieli` = sum(results$q_by < 0.05),
+       `BH, model + BMI` = sum(results$q_bmi < 0.05)) %>%
+  knitr::kable()
 ```
 
-# Visualisation
+# Volcano plot
 
-<!-- TODO: volcano plot (effect size vs -log10 adjusted p), labelled top hits. -->
+```{r volcano, fig.width = 10, fig.height = 8}
+p_cut <- max(results$p.value[results$significant])
 
-```{r volcano}
+volcano <- results %>%
+  mutate(direction = case_when(!significant  ~ "Not significant",
+                               estimate > 0  ~ "Higher in diabetes range",
+                               TRUE          ~ "Lower in diabetes range"))
+
+p_volcano <- ggplot(volcano, aes(estimate, -log10(p.value), colour = direction)) +
+  geom_vline(xintercept = 0, colour = "grey60") +
+  geom_hline(yintercept = -log10(p_cut), linetype = "dashed", colour = "grey40") +
+  geom_point(size = 2.2, alpha = 0.8) +
+  geom_text_repel(data = slice_max(filter(volcano, significant), abs(estimate) * -log10(p.value), n = 20),
+                  aes(label = name), size = 3, max.overlaps = 30, show.legend = FALSE, seed = 1) +
+  annotate("text", x = 0.95, y = -log10(p_cut), label = "FDR 5 %", vjust = -0.5, hjust = 1, size = 3) +
+  scale_colour_manual(values = c("Higher in diabetes range" = okabe_ito[5],
+                                 "Lower in diabetes range"  = okabe_ito[4],
+                                 "Not significant"          = "grey70")) +
+  scale_x_continuous(limits = c(-1, 1)) +
+  labs(x = "Adjusted difference, diabetes range vs normal (standard deviations)",
+       y = expression(-log[10]~"p-value"), colour = NULL,
+       title = sprintf("%d of %d features differ between diabetes-range and normal HbA1c",
+                       sum(results$significant), nrow(results)),
+       subtitle = "Linear model per feature, adjusted for age, sex and log(cotinine); Benjamini–Hochberg") +
+  theme(legend.position = "top")
+
+save_figure(p_volcano, "fig_04_volcano", width = 10, height = 8)
+p_volcano
+```
+
+The largest differences:
+
+```{r top-hits}
+results %>%
+  filter(significant) %>%
+  slice_max(abs(estimate), n = 15) %>%
+  transmute(Feature = name, `Difference (SD)` = round(estimate, 2),
+            `95 % CI` = sprintf("%.2f to %.2f", conf.low, conf.high),
+            `q (BH)` = signif(q_bh, 2), `Difference + BMI` = round(estimate_bmi, 2)) %>%
+  knitr::kable()
 ```
 
 # Interpretation
 
-<!-- TODO: what do the significant features have in common biologically?
-     How many false positives do you expect among them? -->
+`r sum(results$significant)` of the `r nrow(results)` tested features differ between the two
+groups at an FDR of 5 %: about 5 % of this list, or `r round(0.05 * sum(results$significant))`
+features, are expected to be false positives. With almost 4 000 participants even small
+differences become significant, so the size of the difference matters more than the q-value.
+
+The largest differences form recognisable patterns:
+
+- **Kidney damage:** the urine albumin/creatinine ratio is the strongest signal, an early
+  sign of diabetic kidney disease.
+- **Diabetic lipid pattern:** higher triglycerides and lower HDL cholesterol. Total
+  cholesterol is lower, which probably reflects statin use in people with diabetes rather
+  than a protective effect.
+- **Effects of high blood glucose:** higher osmolality with lower sodium and chloride
+  (glucose draws water into the blood), and lower magnesium (lost in the urine with glucose).
+- **Inflammation and fatty liver:** higher white blood cell count, CRP, globulin, GGT, ALT
+  and alkaline phosphatase, lower albumin.
+- **Red blood cells:** smaller red cells (lower MCV, MCH) with lower iron and higher RDW.
+  Iron deficiency itself raises the HbA1c measurement, so part of this pattern reflects how
+  the groups were defined rather than diabetes.
+
+**Robustness.** The Benjamini–Yekutieli procedure, valid under any correlation between the
+tests, keeps `r sum(results$q_by < 0.05)` features. Adding BMI to the model keeps
+`r sum(results$q_bmi < 0.05)` features, but the difference in CRP shrinks from
+`r round(results$estimate[results$variable == "LBXHSCRP"], 2)` to
+`r round(results$estimate_bmi[results$variable == "LBXHSCRP"], 2)` SD: the higher
+inflammation in the diabetes-range group runs largely through body fat.
+
+**Limitations.** The data are cross-sectional, so these are associations, not causes. There
+is no diabetes medication data: well-treated diabetics can have a normal HbA1c, which pulls
+the differences towards zero. The fatty acids are percentages of one total and shift
+together. The analysis is unweighted and describes this sample, not the US population.
 
 # Session information
 
 ```{r session-info}
 sessionInfo()
 ```
-test

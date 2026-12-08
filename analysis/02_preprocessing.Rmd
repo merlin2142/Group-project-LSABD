@@ -16,9 +16,7 @@ Based on the findings of the exploratory analysis, preprocessing was performed t
 ```{r setup, include = FALSE}
 source(here::here("R","utils.R"))
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
-                      fig.width = 9, fig.height = 5, dpi = 150,
-                      dev = c("png", "cairo_pdf"),
-                      fig.path = file.path(paths$figures, "02_preprocessing", ""))
+                      fig.width = 9, fig.height = 5, dpi = 150)
 ```
 
 ```{r load}

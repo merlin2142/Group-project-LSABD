@@ -13,12 +13,10 @@ output:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 
-library(tidyverse)
+source(here::here("R", "utils.R"))
 library(survey)
 
-nhanes_clean <- readRDS(
-  here::here("data", "processed", "nhanes_preprocessed.rds")
-)
+nhanes_clean <- load_preprocessed()
 ```
 
 ```{r}
