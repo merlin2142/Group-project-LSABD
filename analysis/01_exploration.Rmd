@@ -1,5 +1,5 @@
 ---
-title: "group_project"
+title: "LSABD group project - Part 1a: exploration"
 output: 
   html_document:
     toc: TRUE
@@ -56,7 +56,7 @@ head(codebook, 10)
 table(codebook$component)
 ```
 
-The codebook contains four columns: variable name, variable description, original data file and NHANES component.The number of variables belonging to each NHANES component was calculated to obtain an overview of the different types of information available in the dataset. We can visualize this.
+The codebook contains four columns: variable name, variable description, original data file and NHANES component. The number of variables belonging to each NHANES component was calculated to obtain an overview of the different types of information available in the dataset. We can visualize this.
 
 ```{r}
 ggplot(codebook, aes(x = component)) +
@@ -117,47 +117,7 @@ Variable types were determined based on their meaning rather than their numerica
 | BMXBMI | Body mass index | Continuous |
 | SEQN | Participant identifier | Identifier |
 
-This distinction guides the selection of appropriate preprocessing methods, visualizations and statistical analyses.
-
-#### Classification of all variables --> VERWIJDEREN?
-The examples above were extended to all 486 variables. Rules were based on the variable name, the codebook label and
-the number of distinct values. Ordinal and discrete variables were assigned manually based on the NHANES documentation.
-
-```{r variable-types}
-ordinal_vars  <- c("DMDEDUC2", "DMDHREDZ", "DMDHSEDZ", "DMDHRAGZ", "ALQ121", "ALQ142", "ALQ270", "ALQ280",
-                   "BPAOCSZ", "BMDBMIC", "WHQ030E", "DBQ390", "DBQ421", "DBQ424", "RIDEXMON", "DMDYRUSR")
-discrete_vars <- c("RIDAGEYR", "RIDAGEMN", "RIDEXAGM", "DMDHHSIZ", "ALQ130", "ALQ170", "DBD381", "DBD411",
-                   "ECD070A", "ECD070B", "DBD030", "DBD041", "DBD050", "DBD055", "DBD061")
-
-variable_types <- codebook %>%
-  filter(variable %in% names(nhanes)) %>%
-  mutate(
-    n_unique = sapply(nhanes[variable], function(x) length(unique(na.omit(x)))),
-    type = case_when(
-      variable == "SEQN" ~ "identifier",
-      grepl("^WT", variable) | variable %in% c("SDMVSTRA", "SDMVPSU", "SDDSRVYR") ~ "survey design / weight",
-      grepl("comment|comt|cmt", label, ignore.case = TRUE) ~ "comment code",
-      variable %in% ordinal_vars ~ "ordinal",
-      variable %in% discrete_vars ~ "discrete",
-      !sapply(nhanes[variable], is.numeric) | n_unique <= 12 ~ "nominal",
-      TRUE ~ "continuous"))
-
-table(variable_types$type)
-table(variable_types$type, variable_types$component)
-
-ggplot(variable_types, aes(x = component, fill = type)) +
-  geom_bar() +
-  labs(
-    title = "Variable types per NHANES component",
-    x = "NHANES component",
-    y = "Number of variables",
-    fill = "Variable type") +
-  theme_minimal()
-```
-
-Most laboratory variables are continuous measurements, but a large group consists of comment codes that describe
-measurement quality (limit of detection). Demographic and questionnaire variables are mainly nominal or ordinal codes.
-This classification is used later to choose the appropriate preprocessing per variable type.
+This distinction guides the selection of appropriate preprocessing methods, visualizations and statistical analyses. The full assignment of variable types is performed during preprocessing (see 02_preprocessing), where nominal and ordinal variables are converted to factors.
 
 ### Data integrity 
 
@@ -264,37 +224,6 @@ ggplot(missing_participants, aes(x = missing_percentage)) +
 
 Missingness varies considerably across participants. A substantial group of participants has very limited available information, suggesting that missingness may be related to participant characteristics or the study design.
 
-### Missingness by NHANES component --> kan misschien ook weg? 
-Since the dataset combines information from different NHANES components, missingness was compared across these components to investigate whether certain types of data are more affected than others.
-
-```{r}
-missing_components <- missing_variables %>%
-  left_join(codebook, by = "variable") %>%
-  group_by(component) %>%
-  summarise(
-    n_variables = n(),
-    mean_missing = mean(missing_percentage)
-  )
-
-missing_components
-```
-
-```{r}
-ggplot(missing_components,
-       aes(x = component, y = mean_missing)) +
-  geom_col(fill = "steelblue") +
-  labs(
-    title = "Mean missingness by NHANES component",
-    x = "NHANES component",
-    y = "Mean percentage of missing values"
-  ) +
-  theme_minimal()
-```
-
-The Questionnaire component has the highest average percentage of missing values (76.29%), followed by Examination (57.63%) and Laboratory (52.37%). The Demographics component has the lowest average missingness (30.97%).
-
-These differences may be explained by the way NHANES data are collected. Some measurements require participants to attend a physical examination, while certain questionnaires and laboratory measurements are only applicable to specific subgroups of participants.
-
 ### Missingness by examination status
 One possible explanation for the high proportion of missing values is the NHANES study design. Not all participants who completed the interview also participated in the physical examination. To investigate the impact of examination participation on missingness, participants were grouped according to their interview and examination status (`RIDSTATR`).
 
@@ -368,7 +297,7 @@ ggplot(missing_examined,
   theme_minimal()
 ```
 
-Missingness is higher among younger participants, particularly young children, and is relatively similar across adult age groups. This may be explained by age-dependent eligibility for certain measurements and questionnaires.There is no clear justification for excluding participants aged 80 years or older based on missingness alone.
+Missingness is higher among younger participants, particularly young children, and is relatively similar across adult age groups. This may be explained by age-dependent eligibility for certain measurements and questionnaires. There is no clear justification for excluding participants aged 80 years or older based on missingness alone.
 
 ### Interpretation and implications for preprocessing
 Missingness is strongly associated with examination participation and age, suggesting that a substantial proportion of missing values is related to the NHANES study design.
@@ -390,7 +319,7 @@ table(nhanes$DMDEDUC2, useNA = "ifany")
 
 For DMDEDUC2, codes 1–5 represent valid education categories, while codes 7 and 9 represent "Refused" and "Don't know", respectively. Eleven participants have a recorded value of 9. These values represent missing information and will be recoded as NA during preprocessing. Recoding must be based on the official variable-specific NHANES documentation.
 
-#### Screening for potential special response codes --> kan ook weg?
+#### Screening for potential special response codes --> kan ook weg?--> dit zou ik niet weghalen want deze screening toont welke variabelen speciale codes (7/9/77/99/...) bevatten en verantwoordt zo de lijst met variabelen die we in 02_preprocessing recoderen; ze toont ook dat blind recoderen niet kan, omdat sommige van die waarden echte antwoorden zijn (bv. DMDHHSIZ = 7 personen, ALQ121 = 9 is een geldige categorie).
 
 ```{r}
 # Select demographic and questionnaire variables
@@ -562,17 +491,8 @@ ggplot(distribution_data, aes(x = value)) +
 The distributions differ considerably between variables. CRP, triglycerides and HbA1c show pronounced right-skewness, whereas total cholesterol and systolic blood pressure have less skewed distributions.
 
 #### Identification of outliers
-```{r}
-ggplot(distribution_data, aes(x = variable, y = value)) +
-  geom_boxplot(fill = "steelblue", na.rm = TRUE) +
-  facet_wrap(~ variable, scales = "free") +
-  labs(
-    title = "Boxplots of selected continuous variables",
-    x = NULL,
-    y = "Observed value") +
-  theme_minimal()
-```
-dit weg? 
+Potential outliers were identified using the IQR rule: observations below Q1 − 1.5 × IQR or above Q3 + 1.5 × IQR were classified as potential outliers.
+
 ```{r}
 outlier_summary <- distribution_data %>%
   filter(!is.na(value)) %>%
@@ -591,7 +511,6 @@ outlier_summary
 ```
 
 The proportion of potential outliers varies between the selected variables. Glycohemoglobin (8.58%), CRP (8.35%) and triglycerides (5.94%) contain the highest proportions of observations outside the IQR-based limits. In contrast, total cholesterol contains only 1.40% potential outliers.
-
 These findings are consistent with the observed differences in the distributions of these variables.
 
 #### Investigating extreme values
@@ -623,7 +542,7 @@ ggplot(nhanes %>%
   theme_minimal()
 ```
 
-The distributions of continuous variables were examined using histograms and boxplots. Potential outliers were identified using the IQR rule.
+The distributions of continuous variables were examined using histograms. Potential outliers were identified using the IQR rule.
 
 However, observations classified as outliers are not necessarily incorrect. In clinical data, extreme values may reflect genuine biological variation or underlying disease. Moreover, right-skewed distributions can result in a relatively large number of observations being classified as outliers.
 
@@ -651,7 +570,7 @@ sum(variable_variation$n_unique == 0)
 sum(variable_variation$n_unique == 1)
 ```
 
-One completely missing variable and 50 variables with only one unique non-missing value were identified. These variables contain no variation among their observed values and are therefore generally unsuitable as ordinary quantitative or categorical analysis features. However, some of these variables serve other purposes, such as describing measurement quality or the study design. Their role and missingness patterns should therefore be considered before excluding them from further analyses.
+One completely missing variable and 50 variables with only one unique non-missing value were identified. These variables contain no variation among their observed values and are therefore generally unsuitable as ordinary quantitative or categorical analysis features. However, some of these variables serve other purposes, such as describing measurement quality or the study design. Their role and missingness patterns should therefore be considered before excluding them from further analyses. For example, DBQ073B–DBQ073U are check-box items: the single observed value means "selected" and NA means "not selected", so these variables are not truly constant.
 
 #### Duplicate measurements in different units 
 ```{r}
@@ -660,7 +579,7 @@ cor(nhanes$LBXSGL,
   use = "complete.obs")
 ```
 
-Some laboratory measurements are represented in different units. For example, LBXSGL and LBDSGLSI represent glucose concentrations in mg/dL and mmol/L, respectively. The Pearson correlation coefficient of 0.9902 indicates highly overlapping information. During preprocessing, measurement equivalence and missingness patterns will be evaluated before selecting one representation.
+Some laboratory measurements are represented in different units. For example, LBXSGL and LBDSGLSI represent glucose concentrations in mg/dL and mmol/L, respectively. Both variables represent the same measurement; the correlation is not exactly 1 (r = 0.990) only because the SI values are rounded. During preprocessing, missingness patterns will be evaluated before selecting one representation.
 
 #### Correlation between clinical variables
 
@@ -720,9 +639,6 @@ These findings indicate overlapping information and support the aggregation of r
 #### Variables with other purposes 
 Participant identifiers, survey weights, survey design variables and laboratory comment codes provide important information about the study design and measurement quality. These variables will be retained but distinguished from ordinary analysis features.
 
-#### Considerations for multivariate analysis --> verwijderen?
-Missingness patterns were strongly associated with examination status and age, indicating that the structure of the dataset is influenced by the NHANES study design. A global clustering analysis was not performed because the dataset contains heterogeneous variable types, different measurement scales and substantial design-related missingness. Multivariate analyses will instead be performed on selected variables relevant to the subsequent research questions.
-
 ### Interpretation and implications
 The exploratory analysis identified several data quality considerations that will guide the preprocessing decisions.
 
@@ -741,8 +657,8 @@ The exploratory analysis identified several data quality considerations that wil
 | Duplicate measurements in different units | Retain one representation of the same measurement. |
 | Repeated blood pressure and pulse measurements | Calculate mean values and retain original measurements. |
 | Strongly correlated variables | Consider potential multicollinearity in subsequent analyses. |
-| Identifiers and survey design variables | Retain and distinguish from ordinary analysis features. |
+| Identifiers and survey design variables | Retain and distinguish from ordinary analysis features. Analyses are unweighted and describe the sample, not the US population. |
 
-Not all unusual observations represent data quality problems. Some reflect the NHANES study design, analytical limitations or genuine biological variation.The original dataset remains unchanged. The findings of this exploratory analysis will guide the general preprocessing decisions.
+Not all unusual observations represent data quality problems. Some reflect the NHANES study design, analytical limitations or genuine biological variation. The original dataset remains unchanged. The findings of this exploratory analysis will guide the general preprocessing decisions.
 
 
