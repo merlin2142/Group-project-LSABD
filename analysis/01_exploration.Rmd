@@ -660,5 +660,3 @@ The exploratory analysis identified several data quality considerations that wil
 | Identifiers and survey design variables | Retain and distinguish from ordinary analysis features. Analyses are unweighted and describe the sample, not the US population. |
 
 Not all unusual observations represent data quality problems. Some reflect the NHANES study design, analytical limitations or genuine biological variation. The original dataset remains unchanged. The findings of this exploratory analysis will guide the general preprocessing decisions.
-
-
