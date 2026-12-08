@@ -22,10 +22,6 @@ paths <- list(
 # ---- House style -------------------------------------------------------------
 source(here("R", "style.R"))   # colours, ggplot theme and scales (see the style guide)
 
-# Old palette, only used by 04 and 05 until they are switched to the house style
-okabe_ito <- c("#E69F00", "#56B4E9", "#009E73", "#0072B2", "#D55E00",
-               "#CC79A7", "#F0E442", "#000000", "#999999")
-
 # ---- Loading data ------------------------------------------------------------
 
 #' Raw merged NHANES file. guess_max: many columns are empty in the first rows,

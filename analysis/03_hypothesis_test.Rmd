@@ -161,14 +161,13 @@ missing_summary
 ggplot(missing_summary,
        aes(x = reorder(variable, missing_pct),
            y = missing_pct)) +
-  geom_col(fill = "steelblue") +
+  geom_col(fill = lsabd$teal) +
   coord_flip() +
   labs(
     title = "Missingness in selected variables",
     x = "Variable",
     y = "Missing values (%)"
-  ) +
-  theme_minimal()
+  )
 ```
 
 ## Availability of complete cases
@@ -345,13 +344,12 @@ whether a transformation would be appropriate.
 summary(analysis_data$LBXCOT)
 
 ggplot(analysis_data, aes(x = LBXCOT)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
+  geom_histogram(bins = 50, fill = lsabd$teal, color = lsabd$bg) +
   labs(
     title = "Distribution of serum cotinine",
     x = "Serum cotinine (ng/mL)",
     y = "Count"
-  ) +
-  theme_minimal()
+  )
 ```
 
 Since NHANES uses a complex sampling design, the available
@@ -374,13 +372,12 @@ analysis_data <- analysis_data %>%
   mutate(log_cotinine = log(LBXCOT))
 
 ggplot(analysis_data, aes(x = log_cotinine)) +
-  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
+  geom_histogram(bins = 50, fill = lsabd$teal, color = lsabd$bg) +
   labs(
     title = "Distribution of log-transformed serum cotinine",
     x = "Log serum cotinine",
     y = "Count"
-  ) +
-  theme_minimal()
+  )
 ```
 
 **Interpretation**
@@ -446,13 +443,13 @@ ggplot(analysis_data,
        aes(x = BMXWAIST, y = LBXGH, color = RIAGENDR)) +
   geom_point(alpha = 0.15) +
   geom_smooth(method = "lm", se = FALSE) +
+  scale_colour_sex() +
   labs(
     title = "Association between waist circumference and HbA1c",
     x = "Waist circumference (cm)",
     y = "HbA1c (%)",
     color = "Sex"
-  ) +
-  theme_minimal()
+  )
 ```
 
 **Interpretation**
@@ -651,33 +648,22 @@ was also assessed, with particular attention to BMI and
 waist circumference.
 
 ```{r}
-par(mfrow = c(1, 2))
+diagnostics <- tibble(fitted   = fitted(model3),
+                      residual = residuals(model3, type = "response"))
 
 # Residuals versus fitted values
-plot(
-  fitted(model3),
-  residuals(model3, type = "response"),
-  xlab = "Fitted values",
-  ylab = "Residuals",
-  main = "Residuals vs fitted",
-  pch = 16,
-  col = adjustcolor("steelblue", alpha.f = 0.2)
-)
-
-abline(h = 0, col = "red", lty = 2)
+p_residuals <- ggplot(diagnostics, aes(fitted, residual)) +
+  geom_point(colour = lsabd$teal, alpha = 0.2) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = lsabd$amber) +
+  labs(title = "Residuals vs fitted", x = "Fitted values", y = "Residuals")
 
 # Normal Q-Q plot
-qqnorm(
-  residuals(model3, type = "response"),
-  main = "Normal Q-Q plot"
-)
+p_qq <- ggplot(diagnostics, aes(sample = residual)) +
+  stat_qq(colour = lsabd$teal, alpha = 0.2) +
+  stat_qq_line(colour = lsabd$amber) +
+  labs(title = "Normal Q-Q plot", x = "Theoretical quantiles", y = "Sample quantiles")
 
-qqline(
-  residuals(model3, type = "response"),
-  col = "red"
-)
-
-par(mfrow = c(1, 1))
+patchwork::wrap_plots(p_residuals, p_qq)
 ```
 
 The residuals versus fitted values plot showed non-constant
@@ -821,24 +807,28 @@ effects <- tibble(
 effects %>%
   mutate(across(c(estimate, CI_lower, CI_upper), ~ round(.x * 10, 3)))
 
-ggplot(effects, aes(x = estimate * 10, y = model)) +
+# Forest plot: teal, grey when the 95% CI includes 0 (style guide)
+p_effects <- ggplot(effects, aes(x = estimate * 10, y = model,
+                                 colour = CI_lower < 0 & CI_upper > 0)) +
   geom_vline(xintercept = 0, linetype = "dashed",
-             color = "grey50") +
+             color = lsabd$muted) +
   geom_errorbar(
     aes(xmin = CI_lower * 10, xmax = CI_upper * 10),
     width = 0.15,
-    orientation = "y",
-    color = "steelblue"
+    orientation = "y"
   ) +
-  geom_point(size = 3, color = "steelblue") +
+  geom_point(size = 3) +
+  scale_colour_manual(values = c(`FALSE` = lsabd$teal, `TRUE` = lsabd$na), guide = "none") +
   labs(
     title = "Association between waist circumference and HbA1c",
     x = "HbA1c difference per 10 cm waist circumference\n(percentage points, 95% CI)",
     y = NULL,
     caption = paste0("Waist circumference × sex interaction (Model 3): p = ",
                      signif(p_interaction, 2))
-  ) +
-  theme_minimal()
+  )
+
+save_figure(p_effects, "fig_03_waist_effect", width = 6.3, height = 3.5)
+p_effects
 ```
 
 **Interpretation**

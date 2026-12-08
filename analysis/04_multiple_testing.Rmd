@@ -216,33 +216,34 @@ tibble(`Significant (BH, FDR 5 %)` = sum(results$significant),
 
 # Volcano plot
 
-```{r volcano, fig.width = 10, fig.height = 8}
+```{r volcano, fig.width = 6.3, fig.height = 4.5}
 p_cut <- max(results$p.value[results$significant])
 
 volcano <- results %>%
-  mutate(direction = case_when(!significant  ~ "Not significant",
-                               estimate > 0  ~ "Higher in diabetes range",
-                               TRUE          ~ "Lower in diabetes range"))
+  mutate(direction = case_when(!significant  ~ "not significant",
+                               estimate > 0  ~ "higher",
+                               TRUE          ~ "lower"))
 
 p_volcano <- ggplot(volcano, aes(estimate, -log10(p.value), colour = direction)) +
-  geom_vline(xintercept = 0, colour = "grey60") +
-  geom_hline(yintercept = -log10(p_cut), linetype = "dashed", colour = "grey40") +
-  geom_point(size = 2.2, alpha = 0.8) +
-  geom_text_repel(data = slice_max(filter(volcano, significant), abs(estimate) * -log10(p.value), n = 20),
-                  aes(label = name), size = 3, max.overlaps = 30, show.legend = FALSE, seed = 1) +
-  annotate("text", x = 0.95, y = -log10(p_cut), label = "FDR 5 %", vjust = -0.5, hjust = 1, size = 3) +
-  scale_colour_manual(values = c("Higher in diabetes range" = okabe_ito[5],
-                                 "Lower in diabetes range"  = okabe_ito[4],
-                                 "Not significant"          = "grey70")) +
+  geom_vline(xintercept = 0, colour = lsabd$muted) +
+  geom_hline(yintercept = -log10(p_cut), linetype = "dashed", colour = lsabd$muted) +
+  geom_point(size = 1.8, alpha = 0.85) +
+  geom_text_repel(data = slice_max(filter(volcano, significant), abs(estimate) * -log10(p.value), n = 15),
+                  aes(label = name), size = 2.6, max.overlaps = 30, show.legend = FALSE, seed = 1,
+                  family = lsabd$font) +
+  annotate("text", x = 0.95, y = -log10(p_cut), label = "FDR 5 %", vjust = -0.5, hjust = 1,
+           size = 2.6, colour = lsabd$muted, family = lsabd$font) +
+  scale_colour_direction(labels = c(higher = "Higher in diabetes range",
+                                    lower = "Lower in diabetes range",
+                                    `not significant` = "Not significant")) +
   scale_x_continuous(limits = c(-1, 1)) +
   labs(x = "Adjusted difference, diabetes range vs normal (standard deviations)",
        y = expression(-log[10]~"p-value"), colour = NULL,
        title = sprintf("%d of %d features differ between diabetes-range and normal HbA1c",
                        sum(results$significant), nrow(results)),
-       subtitle = "Linear model per feature, adjusted for age, sex and log(cotinine); Benjamini–Hochberg") +
-  theme(legend.position = "top")
+       subtitle = "Linear model per feature, adjusted for age, sex and log(cotinine); Benjamini–Hochberg")
 
-save_figure(p_volcano, "fig_04_volcano", width = 10, height = 8)
+save_figure(p_volcano, "fig_04_volcano", width = 6.3, height = 4.5)
 p_volcano
 ```
 

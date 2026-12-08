@@ -375,8 +375,8 @@ Overall missingness percentages have different denominators after column selecti
 
 ```{r}
 recoding_summary %>% slice_max(n_recoded, n = 10) %>%
-  ggplot(aes(reorder(variable, n_recoded), n_recoded)) + geom_col() + coord_flip() +
-  theme_minimal() + labs(x = NULL, y = "Values recoded to NA", title = "Effect of special-code recoding")
+  ggplot(aes(reorder(variable, n_recoded), n_recoded)) + geom_col(fill = lsabd$teal) + coord_flip() +
+  labs(x = NULL, y = "Values recoded to NA", title = "Effect of special-code recoding")
 ```
 
 ### Biological and technical patterns: PCA
@@ -401,9 +401,9 @@ pca_scores <- as_tibble(pca$x[, 1:2]) %>% mutate(
   Session = adults$PHDSESNZ[keep])
 pca_scores %>% pivot_longer(c(Sex, Exam_period, Session), names_to = "Factor", values_to = "Group", values_transform = list(Group = as.character)) %>%
   ggplot(aes(PC1, PC2, colour = Group)) + geom_point(alpha = 0.35, size = 0.7) +
-  facet_wrap(~Factor) + theme_minimal() +
+  facet_wrap(~Factor) + scale_colour_cat() +
   labs(x = paste0("PC1 (", round(variance[1], 1), "%)"), y = paste0("PC2 (", round(variance[2], 1), "%)"))
-ggplot(pca_scores, aes(PC1, PC2, colour = Age)) + geom_point(alpha = 0.4) + theme_minimal()
+ggplot(pca_scores, aes(PC1, PC2, colour = Age)) + geom_point(alpha = 0.4) + scale_colour_cont()
 ```
 
 ```{r}
