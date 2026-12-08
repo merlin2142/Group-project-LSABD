@@ -1,11 +1,13 @@
 ---
-title: "LSABD group project - Part 1a: exploration"
-output: 
+title: "LSABD group project – Part 1a: exploration"
+author: "Group PG 5"
+date: "`r Sys.Date()`"
+output:
   html_document:
-    toc: TRUE
-    toc_float: TRUE
-    number_sections: TRUE
-date: "2026-11-22"
+    toc: true
+    toc_float: true
+    number_sections: true
+    code_folding: show
 ---
 
 # PART 1: EXPLORE, PREPROCESS AND QUALITY-CONTROL THE DATA

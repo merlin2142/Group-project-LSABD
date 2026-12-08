@@ -1,6 +1,6 @@
 ---
 title: "LSABD group project – Part 1b: preprocessing"
-author: "Group XX"
+author: "Group PG 5"
 date: "`r Sys.Date()`"
 output:
   html_document:
