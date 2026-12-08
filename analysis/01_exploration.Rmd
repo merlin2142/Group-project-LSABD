@@ -120,9 +120,8 @@ Variable types were determined based on their meaning rather than their numerica
 This distinction guides the selection of appropriate preprocessing methods, visualizations and statistical analyses. The full assignment of variable types is performed during preprocessing (see 02_preprocessing), where nominal and ordinal variables are converted to factors.
 
 ### Data integrity 
-
 #### Checking participant identifiers 
-To assess whether each participant is uniquely represented in the dataset, the total number of observations was compared with the number of unique participant identifiers (SEQN). Missing and duplicated identifiers were also checked.
+To assess whether each participant is uniquely represented in the dataset, missing and duplicated participant identifiers (SEQN) were checked.
 
 ```{r}
 # Number of missing participant identifiers
@@ -135,7 +134,6 @@ sum(duplicated(nhanes$SEQN))
 No missing or duplicated participant identifiers were detected, confirming that each participant is uniquely represented in the dataset.
 
 #### Checking consistency with the codebook 
-
 ```{r}
 setequal(names(nhanes), codebook$variable)
 ```
