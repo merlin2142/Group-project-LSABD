@@ -24,19 +24,18 @@ Because waist circumference and BMI are strongly correlated (r = 0.90), the wais
 
 ```
 ├── data/
-│   ├── raw/              original NHANES files (not in Git, see "Data" below)
-│   └── processed/        clean dataset made by 02_preprocessing (not in Git)
+│   ├── raw/              the 2 original NHANES files (not in Git, see "Data" below)
+│   └── processed/        preprocessed dataset, made automatically by 02 (not in Git)
 ├── R/
-│   └── utils.R           shared paths, colour palette, plot theme, helper functions
+│   └── utils.R           shared paths, loading functions, study population, plot helpers
 ├── analysis/
 │   ├── 01_exploration.Rmd        Part 1a  explore the raw data
-│   ├── 02_preprocessing.Rmd      Part 1b  clean data → data/processed/nhanes_preprocessed.rds
+│   ├── 02_preprocessing.Rmd      Part 1b  preprocess → data/processed/nhanes_preprocessed.rds
 │   ├── 03_hypothesis_test.Rmd    Part 2   research question + multivariable model
-│   ├── 04_feature_selection.Rmd  Part 3a  screen features → decision sheet 04_feature_selection_decisions.csv
-│   ├── 04_multiple_testing.Rmd   Part 3b  ≥ 20 features, FDR correction
-│   └── 05_machine_learning.ipynb Part 4   prediction model (Python)
+│   ├── 04_multiple_testing.Rmd   Part 3   93 features, diabetes-range vs normal HbA1c, FDR correction
+│   └── 05_machine_learning.Rmd   Part 4   classifier for elevated HbA1c (≥ 5.7 %)
 ├── results/
-│   ├── figures/          all figures (PNG + PDF), named fig_<part>_<name>
+│   ├── figures/          figures (PNG + PDF), named fig_<part>_<name>
 │   └── tables/           result tables (CSV), named tab_<part>_<name>
 ├── report/               report (named + anonymised version)
 └── presentation/         slides for the defence
@@ -49,14 +48,16 @@ The data are public (NHANES 2021–2023, CDC) and are **not** stored in this rep
 1. Download `NHANES_20212023_merged_filtered_1.csv` and `NHANES_20212023_codebook_filtered_1.csv` from Ufora.
 2. Put both files in `data/raw/` (keep these exact file names).
 
+These two files are the only files you need locally; everything else is in Git or is made by knitting.
+
 Background on the variables: <https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/default.aspx?Cycle=2021-2023>
 
 ## How to run
 
 1. Open `Group-project-LSABD.Rproj` in RStudio (this sets the project root for all paths).
-2. Knit the files in `analysis/` **in order**: 01 → 02 → 03 → 04_feature_selection → 04_multiple_testing, then run `05_machine_learning.ipynb`
-   (Python: `pandas`, `numpy`, `matplotlib`, `scikit-learn`).
+2. Install the packages once:
+   `install.packages(c("tidyverse", "here", "rmarkdown", "survey", "ggrepel", "recipes", "glmnet", "ranger", "patchwork"))`
+3. Knit any file in `analysis/`. Parts 2–4 load the preprocessed data with `load_preprocessed()`;
+   if it does not exist yet, `02_preprocessing.Rmd` is knitted automatically first.
 
-`02_preprocessing.Rmd` must be knitted before 03, 04 and 05: they all read the same clean dataset.
-
-**Part 3 feature selection:** `04_feature_selection.Rmd` starts from the output of `02_preprocessing.Rmd` and the study population of `03_hypothesis_test.Rmd`, screens every lab and exam feature on label-independent criteria (missing values, detection limit, one value) and writes `analysis/04_feature_selection_decisions.csv`. Open it in Excel, set `keep` to yes/no per feature and save; re-knitting keeps your choices.
+Figures and tables are saved in `results/`.
