@@ -56,7 +56,8 @@ Background on the variables: <https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/
 
 1. Open `Group-project-LSABD.Rproj` in RStudio (this sets the project root for all paths).
 2. Install the packages once:
-   `install.packages(c("tidyverse", "here", "rmarkdown", "survey", "ggrepel", "recipes", "glmnet", "ranger", "patchwork"))`
+   `install.packages(c("tidyverse", "here", "rmarkdown", "survey", "ggrepel", "recipes", "glmnet", "ranger", "patchwork", "ragg"))`
+   and the font IBM Plex Sans (see `style guide/style_guide.pdf`, section 1).
 3. Knit any file in `analysis/`. Parts 2–4 load the preprocessed data with `load_preprocessed()`;
    if it does not exist yet, `02_preprocessing.Rmd` is knitted automatically first.
 
