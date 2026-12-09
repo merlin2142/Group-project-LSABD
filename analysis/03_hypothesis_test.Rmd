@@ -25,45 +25,24 @@ dim(nhanes_clean)
 
 # Research question
 
-Is waist circumference associated with HbA1c levels in adults
-after adjusting for age, BMI, race/ethnicity, serum cotinine
-levels and educational attainment, and does this association
-differ between men and women?
+Is waist circumference associated with HbA1c levels in adults after adjusting for age, BMI, race/ethnicity, serum cotinine levels and educational attainment, and does this association differ between men and women?
 
 ## Explanation
 
-Waist circumference and BMI are both anthropometric measures
-related to body composition. However, waist circumference
-provides additional information about abdominal adiposity.
-
-This analysis aims to investigate whether waist circumference
-is associated with HbA1c independently of BMI and other
-potential confounding variables.
-
-Furthermore, an interaction between waist circumference and
-sex will be examined to determine whether this association
-differs between men and women.
+Waist circumference and BMI are both anthropometric measures related to body composition. However, waist circumference provides additional information about abdominal adiposity. This analysis aims to investigate whether waist circumference is associated with HbA1c independently of BMI and other potential confounding variables. Furthermore, an interaction between waist circumference and sex will be examined to determine whether this association differs between men and women.
 
 ## Hypotheses
 
 **Primary hypothesis: adjusted association**
-
-- H0: Waist circumference is not associated with HbA1c
-  after adjusting for the selected covariates.
-- H1: Waist circumference is associated with HbA1c
-  after adjusting for the selected covariates.
+- H0: Waist circumference is not associated with HbA1c after adjusting for the selected covariates.
+- H1: Waist circumference is associated with HbA1c after adjusting for the selected covariates.
 
 **Secondary hypothesis: interaction with sex**
-
-- H0: The association between waist circumference and
-  HbA1c does not differ between men and women.
-- H1: The association between waist circumference and
-  HbA1c differs between men and women.
+- H0: The association between waist circumference and HbA1c does not differ between men and women.
+- H1: The association between waist circumference and HbA1c differs between men and women.
   
 # Variable selection
-
-The following variables were selected to investigate the
-association between waist circumference and HbA1c.
+The following variables were selected to investigate the association between waist circumference and HbA1c.
 
 | Variable | NHANES code | Variable type | Role |
 |---|---|---|---|
@@ -76,20 +55,12 @@ association between waist circumference and HbA1c.
 | Educational attainment | DMDEDUC2 | Ordinal categorical | Covariate |
 | Sex | RIAGENDR | Binary categorical | Covariate and effect modifier |
 
-Age, BMI, race/ethnicity, serum cotinine and educational
-attainment were selected as potential confounding variables.
-
-Sex was included both as a covariate and as a potential
-effect modifier.
-
-Serum cotinine was used as a biomarker of recent nicotine
-exposure rather than a direct measure of smoking status.
+Age, BMI, race/ethnicity, serum cotinine and educational attainment were selected as potential confounding variables. Sex was included both as a covariate and as a potential effect modifier. Serum cotinine was used as a biomarker of recent nicotine exposure rather than a direct measure of smoking status.
 
 ```{r}
 selected_vars <- c(
   "LBXGH", "BMXWAIST", "RIDAGEYR", "BMXBMI",
-  "RIDRETH3", "LBXCOT", "DMDEDUC2", "RIAGENDR"
-)
+  "RIDRETH3", "LBXCOT", "DMDEDUC2", "RIAGENDR")
 
 # Check whether all selected variables are available
 all(selected_vars %in% names(nhanes_clean))
@@ -99,23 +70,8 @@ str(nhanes_clean[selected_vars])
 ```
 
 # Study population and feasibility
-
 ## Study population
-
-The study population was restricted to adults aged 20 years
-or older who participated in both the interview and the
-physical examination.
-
-The age threshold was selected because educational attainment
-(DMDEDUC2) is available for participants aged 20 years or older.
-
-Participants with a confirmed pregnancy were excluded because
-pregnancy may affect waist circumference, BMI and glucose
-metabolism.
-
-Participants without recorded pregnancy information were
-retained, as pregnancy status is not assessed in all
-participants.
+The study population was restricted to adults aged 20 years or older who participated in both the interview and the physical examination. The age threshold was selected because educational attainment (DMDEDUC2) is available for participants aged 20 years or older. Participants with a confirmed pregnancy were excluded because pregnancy may affect waist circumference, BMI and glucose metabolism. Participants without recorded pregnancy information were retained, as pregnancy status is not assessed in all participants.
 
 ```{r}
 table(nhanes_clean$RIDSTATR, useNA = "ifany")
@@ -126,32 +82,23 @@ study_population <- nhanes_clean %>%
   filter(
     RIDAGEYR >= 20,
     RIDSTATR == "2",
-    is.na(RIDEXPRG) | RIDEXPRG != "1"
-  )
+    is.na(RIDEXPRG) | RIDEXPRG != "1")
 
 tibble(
   original_population = nrow(nhanes_clean),
   study_population = nrow(study_population),
-  excluded = nrow(nhanes_clean) - nrow(study_population)
-)
+  excluded = nrow(nhanes_clean) - nrow(study_population))
 ```
 
 ## Availability of selected variables
-
-Missingness was assessed for the selected variables within
-the eligible study population.
-
-This allows us to evaluate whether sufficient observations
-are available to perform the proposed multivariable analysis.
+Missingness was assessed for the selected variables within the eligible study population. This allows us to evaluate whether sufficient observations are available to perform the proposed multivariable analysis.
 
 ```{r}
 missing_summary <- tibble(
   variable = selected_vars,
   n_missing = colSums(is.na(study_population[selected_vars])),
   missing_pct = round(
-    colMeans(is.na(study_population[selected_vars])) * 100, 2
-  )
-) %>%
+    colMeans(is.na(study_population[selected_vars])) * 100, 2)) %>%
   arrange(desc(missing_pct))
 
 missing_summary
@@ -166,15 +113,11 @@ ggplot(missing_summary,
   labs(
     title = "Missingness in selected variables",
     x = "Variable",
-    y = "Missing values (%)"
-  )
+    y = "Missing values (%)")
 ```
 
 ## Availability of complete cases
-
-The number of participants with complete data for all
-selected variables was assessed to determine the feasibility
-of the multivariable analysis.
+The number of participants with complete data for all selected variables was assessed to determine the feasibility of the multivariable analysis.
 
 ```{r}
 complete <- complete.cases(study_population[selected_vars])
@@ -183,41 +126,15 @@ tibble(
   eligible = nrow(study_population),
   complete_cases = sum(complete),
   incomplete_cases = sum(!complete),
-  complete_pct = round(mean(complete) * 100, 2)
-)
+  complete_pct = round(mean(complete) * 100, 2))
 ```
 
 **Interpretation**
-
-All eight selected variables were available in the preprocessed
-dataset and had the expected variable types.
-
-After applying the eligibility criteria, 6,023 participants
-remained in the study population.
-
-Serum cotinine showed the highest proportion of missing values
-(8.93%), followed by waist circumference (4.93%) and HbA1c
-(4.86%). No missing values were observed for age, sex or
-race/ethnicity.
-
-A total of 5,219 participants (86.65%) had complete data for
-all selected variables.
-
-The available sample size supports the feasibility of the
-proposed multivariable analysis, although the statistical
-power for detecting an interaction remains uncertain.
+All eight selected variables were available in the preprocessed dataset and had the expected variable types. After applying the eligibility criteria, 6,023 participants remained in the study population. Serum cotinine showed the highest proportion of missing values (8.93%), followed by waist circumference (4.93%) and HbA1c (4.86%). No missing values were observed for age, sex or race/ethnicity. A total of 5,219 participants (86.65%) had complete data for all selected variables. The available sample size supports the feasibility of the proposed multivariable analysis, although the statistical power for detecting an interaction remains uncertain.
 
 # Analysis-specific preprocessing
-
 ## Handling missing data
-
-Given the relatively high proportion of participants with
-complete data, a complete-case analysis was selected.
-
-Before excluding participants with incomplete data, selected
-characteristics were compared between participants with
-complete and incomplete data to assess potential differences
-between these groups.
+Given the relatively high proportion of participants with complete data, a complete-case analysis was selected. Before excluding participants with incomplete data, selected characteristics were compared between participants with complete and incomplete data to assess potential differences between these groups.
 
 ```{r}
 study_population %>%
@@ -230,8 +147,7 @@ study_population %>%
     female_pct = mean(RIAGENDR == "2", na.rm = TRUE) * 100,
     mean_BMI = mean(BMXBMI, na.rm = TRUE),
     mean_waist = mean(BMXWAIST, na.rm = TRUE),
-    mean_HbA1c = mean(LBXGH, na.rm = TRUE)
-  )
+    mean_HbA1c = mean(LBXGH, na.rm = TRUE))
 ```
 
 ```{r}
@@ -248,32 +164,10 @@ table(analysis_data$RIAGENDR)
 ```
 
 **Interpretation**
-
-Participants with complete and incomplete data showed similar
-mean age and waist circumference.
-
-Participants with incomplete data had slightly higher mean
-BMI and HbA1c levels and a higher proportion of women.
-These differences indicate that potential selection bias
-cannot be excluded.
-
-The complete-case analysis dataset contains 5,219 participants,
-including 2,384 men and 2,835 women.
-
-No missing values remain in the eight selected variables.
-Complete-case analysis was considered a reasonable approach,
-although potential selection bias should be acknowledged
-when interpreting the results.
+Participants with complete and incomplete data showed similar mean age and waist circumference. Participants with incomplete data had slightly higher mean BMI and HbA1c levels and a higher proportion of women. These differences indicate that potential selection bias cannot be excluded. The complete-case analysis dataset contains 5,219 participants, including 2,384 men and 2,835 women. No missing values remain in the eight selected variables. Complete-case analysis was considered a reasonable approach, although potential selection bias should be acknowledged when interpreting the results.
 
 ## Encoding categorical variables
-
-Meaningful labels were assigned to the categorical variables
-to facilitate interpretation of the statistical models and
-visualizations.
-
-Educational attainment was treated as an unordered factor
-to allow direct comparisons between educational categories
-without assuming a specific trend across education levels.
+Meaningful labels were assigned to the categorical variables to facilitate interpretation of the statistical models and visualizations. Educational attainment was treated as an unordered factor to allow direct comparisons between educational categories without assuming a specific trend across education levels.
 
 ```{r}
 analysis_data <- analysis_data %>%
@@ -281,9 +175,7 @@ analysis_data <- analysis_data %>%
     RIAGENDR = factor(
       RIAGENDR,
       levels = c("1", "2"),
-      labels = c("Male", "Female")
-    ),
-
+      labels = c("Male", "Female")),
     RIDRETH3 = factor(
       RIDRETH3,
       levels = c("1", "2", "3", "4", "6", "7"),
@@ -293,10 +185,7 @@ analysis_data <- analysis_data %>%
         "Non-Hispanic White",
         "Non-Hispanic Black",
         "Non-Hispanic Asian",
-        "Other race"
-      )
-    ),
-
+        "Other race")),
     DMDEDUC2 = factor(
       DMDEDUC2,
       levels = c("1", "2", "3", "4", "5"),
@@ -305,11 +194,8 @@ analysis_data <- analysis_data %>%
         "9th-11th grade",
         "High school graduate/GED",
         "Some college/AA degree",
-        "College graduate or above"
-      ),
-      ordered = FALSE
-    )
-  )
+        "College graduate or above"),
+      ordered = FALSE))
 ```
 
 ```{r}
@@ -317,8 +203,7 @@ analysis_data <- analysis_data %>%
   mutate(
     RIAGENDR = relevel(RIAGENDR, ref = "Male"),
     RIDRETH3 = relevel(RIDRETH3, ref = "Non-Hispanic White"),
-    DMDEDUC2 = relevel(DMDEDUC2, ref = "High school graduate/GED")
-  )
+    DMDEDUC2 = relevel(DMDEDUC2, ref = "High school graduate/GED"))
 ```
 
 ```{r}
@@ -330,15 +215,10 @@ colSums(is.na(analysis_data[selected_vars]))
 ```
 
 **Interpretation**
-
-All categorical variables were successfully recoded.
-All categories are represented in the analysis dataset,
-and no additional missing values were introduced.
+All categorical variables were successfully recoded. All categories are represented in the analysis dataset, and no additional missing values were introduced.
 
 ## Final preparation
-
-The distribution of serum cotinine was examined to assess
-whether a transformation would be appropriate.
+The distribution of serum cotinine was examined to assess whether a transformation would be appropriate.
 
 ```{r}
 summary(analysis_data$LBXCOT)
@@ -348,24 +228,17 @@ ggplot(analysis_data, aes(x = LBXCOT)) +
   labs(
     title = "Distribution of serum cotinine",
     x = "Serum cotinine (ng/mL)",
-    y = "Count"
-  )
+    y = "Count")
 ```
 
-Since NHANES uses a complex sampling design, the available
-survey design variables were identified before fitting
-the statistical models.
+Since NHANES uses a complex sampling design, the available survey design variables were identified before fitting the statistical models.
 
 ```{r}
 names(analysis_data)[
-  grepl("^WT|^SDMV", names(analysis_data))
-]
+  grepl("^WT|^SDMV", names(analysis_data))]
 ```
 
-Serum cotinine showed a strongly right-skewed distribution.
-A natural logarithmic transformation was applied to reduce
-the skewness and allow a potentially more appropriate
-functional relationship with HbA1c.
+Serum cotinine showed a strongly right-skewed distribution. A natural logarithmic transformation was applied to reduce the skewness and allow a potentially more appropriate functional relationship with HbA1c.
 
 ```{r}
 analysis_data <- analysis_data %>%
@@ -376,50 +249,23 @@ ggplot(analysis_data, aes(x = log_cotinine)) +
   labs(
     title = "Distribution of log-transformed serum cotinine",
     x = "Log serum cotinine",
-    y = "Count"
-  )
+    y = "Count")
 ```
 
 **Interpretation**
-
-The log transformation reduced the extreme right-skewness
-of serum cotinine. A large peak remained at the lowest
-concentration, likely reflecting measurements below the
-limit of detection.
-
-Log-transformed serum cotinine was retained for the
-subsequent regression analysis.
-
-According to the NHANES 2021–2023 documentation,
-phlebotomy weights (WTPH2YR) are recommended for analyses
-involving blood measurements such as HbA1c and serum cotinine.
-
-The sampling weights, strata and primary sampling units
-were therefore selected to account for the complex
-survey design.
+The log transformation reduced the extreme right-skewness of serum cotinine. A large peak remained at the lowest concentration, likely reflecting measurements below the limit of detection. Log-transformed serum cotinine was retained for the subsequent regression analysis. According to the NHANES 2021–2023 documentation, phlebotomy weights (WTPH2YR) are recommended for analyses involving blood measurements such as HbA1c and serum cotinine. The sampling weights, strata and primary sampling units were therefore selected to account for the complex survey design.
 
 ```{r}
 survey_vars <- c("WTPH2YR_GHB_L", "SDMVSTRA", "SDMVPSU")
-
 colSums(is.na(analysis_data[survey_vars]))
-
 sum(analysis_data$WTPH2YR_GHB_L <= 0, na.rm = TRUE)
 ```
 
 **Interpretation**
+The phlebotomy weight from the glycohemoglobin data file (WTPH2YR_GHB_L) was selected. All 5,219 participants had valid sampling weights and complete survey design information. No additional participants were excluded.
 
-The phlebotomy weight from the glycohemoglobin data file
-(WTPH2YR_GHB_L) was selected.
-
-All 5,219 participants had valid sampling weights and
-complete survey design information. No additional
-participants were excluded.
-
-# Descriptive analysis
-
-The characteristics of the analysis population were
-summarised by sex. The descriptive statistics are
-unweighted and describe the observed study sample.
+# Descriptive analysis 
+The characteristics of the analysis population were summarised by sex. The descriptive statistics are unweighted and describe the observed study sample.
 
 ```{r}
 analysis_data %>%
@@ -430,13 +276,11 @@ analysis_data %>%
     mean_BMI = mean(BMXBMI),
     mean_waist = mean(BMXWAIST),
     mean_HbA1c = mean(LBXGH),
-    median_cotinine = median(LBXCOT)
-  ) %>%
+    median_cotinine = median(LBXCOT)) %>%
   mutate(across(where(is.numeric), ~ round(.x, 2)))
 ```
 
-The unadjusted association between waist circumference
-and HbA1c was visualised separately for men and women.
+The unadjusted association between waist circumference and HbA1c was visualised separately for men and women.
 
 ```{r}
 ggplot(analysis_data,
@@ -448,33 +292,17 @@ ggplot(analysis_data,
     title = "Association between waist circumference and HbA1c",
     x = "Waist circumference (cm)",
     y = "HbA1c (%)",
-    color = "Sex"
-  )
+    color = "Sex")
 ```
 
 **Interpretation**
-
-Men had a higher mean waist circumference and slightly
-higher mean HbA1c levels than women, despite having a
-lower mean BMI.
-
-The scatterplot suggests a positive unadjusted association
-between waist circumference and HbA1c in both sexes.
-The regression lines largely overlap.
-
-Further statistical analysis is required to determine
-whether this association remains after adjustment for
-the selected covariates and whether it differs by sex.
+Men had a higher mean waist circumference and slightly higher mean HbA1c levels than women, despite having a lower mean BMI. The scatterplot suggests a positive unadjusted association between waist circumference and HbA1c in both sexes. The regression lines largely overlap. Further statistical analysis is required to determine whether this association remains after adjustment for the selected covariates and whether it differs by sex.
 
 # Statistical analysis
-
 ## Statistical approach
-
-Multiple linear regression was selected because HbA1c
-is a continuous outcome variable.
+Multiple linear regression was selected because HbA1c is a continuous outcome variable.
 
 Three models were fitted:
-
 - Model 1: unadjusted association between waist
   circumference and HbA1c.
 - Model 2: association adjusted for age, BMI,
@@ -483,61 +311,40 @@ Three models were fitted:
 - Model 3: adjusted model including an interaction
   between waist circumference and sex.
 
-The complex NHANES sampling design was accounted for
-using survey-weighted linear regression.
-
-A significance level of 0.05 was used.
+The complex NHANES sampling design was accounted for using survey-weighted linear regression.A significance level of 0.05 was used.
 
 ## Survey design
-
-The survey design provided 15 degrees of freedom.
-The default residual degrees of freedom were insufficient
-for hypothesis testing in the interaction model.
-
-Therefore, the survey design degrees of freedom were used
-consistently for hypothesis testing across all three models.
-This approach retains the survey weights, stratification
-and clustering. --> ik zou hier nog achter zetten "Following the NCHS analytic guidelines, design degrees of freedom (number of PSUs minus number of strata) were used for inference." want dan weten ze waarvan onze keuze komt als ze zich afvragen waarom 15 df.
+The survey design provided 15 degrees of freedom. The default residual degrees of freedom were insufficient for hypothesis testing in the interaction model. Therefore, the survey design degrees of freedom were used consistently for hypothesis testing across all three models. This approach retains the survey weights, stratification and clustering. --> ik zou hier nog achter zetten "Following the NCHS analytic guidelines, design degrees of freedom (number of PSUs minus number of strata) were used for inference." want dan weten ze waarvan onze keuze komt als ze zich afvragen waarom 15 df.
 
 ```{r}
 survey_data <- nhanes_clean %>%
   filter(
     !is.na(WTPH2YR_GHB_L),
-    WTPH2YR_GHB_L > 0
-  )
-
+    WTPH2YR_GHB_L > 0)
 nhanes_design <- svydesign(
   ids = ~SDMVPSU,
   strata = ~SDMVSTRA,
   weights = ~WTPH2YR_GHB_L,
   nest = TRUE,
-  data = survey_data
-)
-
+  data = survey_data)
 analysis_design <- subset(
   nhanes_design,
-  SEQN %in% analysis_data$SEQN
-)
+  SEQN %in% analysis_data$SEQN)
 
 # Use the prepared variables from the analysis dataset
 analysis_design$variables <- analysis_data[
-  match(analysis_design$variables$SEQN, analysis_data$SEQN),
-]
-
+  match(analysis_design$variables$SEQN, analysis_data$SEQN),]
 # Verify the number of participants
 nrow(analysis_design$variables)
 ```
 
 ## Regression models
-
 ### Model 1: Unadjusted association
 
 ```{r}
 model1 <- svyglm(
   LBXGH ~ BMXWAIST,
-  design = analysis_design
-)
-
+  design = analysis_design)
 summary(model1, df.resid = degf(analysis_design))
 ```
 
@@ -547,9 +354,7 @@ summary(model1, df.resid = degf(analysis_design))
 model2 <- svyglm(
   LBXGH ~ BMXWAIST + RIDAGEYR + BMXBMI +
     RIDRETH3 + log_cotinine + DMDEDUC2 + RIAGENDR,
-  design = analysis_design
-)
-
+  design = analysis_design)
 summary(model2, df.resid = degf(analysis_design))
 ```
 
@@ -559,9 +364,7 @@ summary(model2, df.resid = degf(analysis_design))
 model3 <- svyglm(
   LBXGH ~ BMXWAIST * RIAGENDR + RIDAGEYR +
     BMXBMI + RIDRETH3 + log_cotinine + DMDEDUC2,
-  design = analysis_design
-)
-
+  design = analysis_design)
 summary(model3, df.resid = degf(analysis_design))
 ```
 
@@ -576,13 +379,7 @@ model3$df.residual
 ```
 
 ## Regression results
-
-The regression coefficients, 95% confidence intervals and
-p-values were extracted for the main explanatory variable
-and the interaction term.
-
-Confidence intervals were calculated using the same survey
-design degrees of freedom as the hypothesis tests.
+The regression coefficients, 95% confidence intervals and p-values were extracted for the main explanatory variable and the interaction term. Confidence intervals were calculated using the same survey design degrees of freedom as the hypothesis tests.
 
 ```{r}
 df <- degf(analysis_design)
@@ -592,60 +389,35 @@ results <- bind_rows(
     rownames_to_column("term") %>%
     filter(term == "BMXWAIST") %>%
     mutate(model = "Model 1: Unadjusted"),
-
   as.data.frame(coef(summary(model2, df.resid = df))) %>%
     rownames_to_column("term") %>%
     filter(term == "BMXWAIST") %>%
     mutate(model = "Model 2: Adjusted"),
-
   as.data.frame(coef(summary(model3, df.resid = df))) %>%
     rownames_to_column("term") %>%
     filter(term == "BMXWAIST:RIAGENDRFemale") %>%
-    mutate(model = "Model 3: Interaction")
-)
+    mutate(model = "Model 3: Interaction"))
 
 results <- results %>%
   mutate(
     CI_lower = Estimate - qt(0.975, df) * `Std. Error`,
-    CI_upper = Estimate + qt(0.975, df) * `Std. Error`
-  ) %>%
+    CI_upper = Estimate + qt(0.975, df) * `Std. Error`) %>%
   select(
     model, term, Estimate, CI_lower, CI_upper,
-    p_value = `Pr(>|t|)`
-  )
+    p_value = `Pr(>|t|)`)
 
 results
 ```
 
 ### Interpretation
+In the unadjusted model, waist circumference was positively associated with HbA1c (β = 0.0161, p < 0.001). After adjustment for age, BMI, race/ethnicity, serum cotinine, educational attainment and sex, the association remained statistically significant and slightly increased (β = 0.0202, 95% CI: 0.0100–0.0304, p < 0.001).
 
-In the unadjusted model, waist circumference was positively
-associated with HbA1c (β = 0.0161, p < 0.001).
+A 10 cm higher waist circumference was associated with an estimated 0.202 percentage point higher HbA1c, holding the other variables constant.--> ik zou dit hier nog toevoegen:"Notably, the coefficient increased after adjustment. Because waist circumference and BMI are highly correlated, the adjusted coefficient reflects the effect of a larger waist at a given BMI, i.e. relatively more abdominal fat."
 
-After adjustment for age, BMI, race/ethnicity, serum
-cotinine, educational attainment and sex, the association
-remained statistically significant and slightly increased (β = 0.0202,
-95% CI: 0.0100–0.0304, p < 0.001).
-
-A 10 cm higher waist circumference was associated with
-an estimated 0.202 percentage point higher HbA1c,
-holding the other variables constant.--> ik zou dit hier nog toevoegen:"Notably, the coefficient increased after adjustment. Because waist circumference and BMI are highly correlated, the adjusted coefficient reflects the effect of a larger waist at a given BMI, i.e. relatively more abdominal fat."
-
-The interaction between waist circumference and sex
-was not statistically significant (β = 0.0006,
-p = 0.833). Therefore, there was no statistical evidence
-that the association differed between men and women.
+The interaction between waist circumference and sex was not statistically significant (β = 0.0006, p = 0.833). Therefore, there was no statistical evidence that the association differed between men and women.
 
 ## Model diagnostics
-
-Model diagnostics were performed on the full interaction
-model to assess the suitability of the linear regression
-approach.
-
-Residual plots were used to assess linearity, constant
-variance and deviations from normality. Multicollinearity
-was also assessed, with particular attention to BMI and
-waist circumference.
+Model diagnostics were performed on the full interaction model to assess the suitability of the linear regression approach. Residual plots were used to assess linearity, constant variance and deviations from normality. Multicollinearity was also assessed, with particular attention to BMI and waist circumference.
 
 ```{r}
 diagnostics <- tibble(fitted   = fitted(model3),
@@ -666,70 +438,35 @@ p_qq <- ggplot(diagnostics, aes(sample = residual)) +
 patchwork::wrap_plots(p_residuals, p_qq)
 ```
 
-The residuals versus fitted values plot showed non-constant
-variance, indicating heteroscedasticity. The Q-Q plot
-revealed a clear deviation from normality, particularly
-in the upper tail of the distribution.
+The residuals versus fitted values plot showed non-constant variance, indicating heteroscedasticity. The Q-Q plot revealed a clear deviation from normality, particularly in the upper tail of the distribution. The linear regression approach was retained because survey-weighted regression provides design-based robust standard errors and allows a direct interpretation of HbA1c in percentage points.
 
-The linear regression approach was retained because
-survey-weighted regression provides design-based robust
-standard errors and allows a direct interpretation of
-HbA1c in percentage points.
-
-Nevertheless, these deviations and potential model
-misspecification should be considered when interpreting
-the results.
+Nevertheless, these deviations and potential model misspecification should be considered when interpreting the results.
 
 ### Multicollinearity
-
-BMI and waist circumference are related anthropometric
-measurements. Their correlation was assessed to identify
-potential multicollinearity.
-
-Variance inflation factors (VIFs) were calculated to
-evaluate multicollinearity among the explanatory variables.
+BMI and waist circumference are related anthropometric measurements. Their correlation was assessed to identify potential multicollinearity. Variance inflation factors (VIFs) were calculated to evaluate multicollinearity among the explanatory variables.
 
 ```{r}
 # Assess multicollinearity using an ordinary linear model
 vif_model <- lm(
   formula(model2),
-  data = analysis_data
-)
-
+  data = analysis_data)
 car::vif(vif_model)
 ```
 
 **Interpretation**
+BMI and waist circumference showed a strong positive Pearson correlation (r = 0.895). --> waar wordt dit berekend? Moeten we niet aan regel 692-700 deze code toevoegen voor dit getal te krijgen: cor(analysis_data$BMXWAIST, analysis_data$BMXBMI)
 
-BMI and waist circumference showed a strong positive Pearson
-correlation (r = 0.895). --> waar wordt dit berekend? Moeten we niet aan regel 692-700 deze code toevoegen voor dit getal te krijgen: cor(analysis_data$BMXWAIST, analysis_data$BMXBMI)
-
-The VIF values for waist circumference (7.93) and BMI (7.62)
-indicated substantial multicollinearity. The remaining
-variables showed no substantial multicollinearity.
-
-BMI was retained in the main regression models because
-adjustment for BMI is part of the research question.
-However, an additional model without BMI was fitted to
-assess the sensitivity of the results to its inclusion.
+The VIF values for waist circumference (7.93) and BMI (7.62) indicated substantial multicollinearity. The remaining variables showed no substantial multicollinearity. BMI was retained in the main regression models because adjustment for BMI is part of the research question. However, an additional model without BMI was fitted to assess the sensitivity of the results to its inclusion.
 
 ## Sensitivity analysis
-
-Given the strong correlation between BMI and waist
-circumference, an additional survey-weighted regression
-model was fitted without BMI.
-
-The estimated association between waist circumference
-and HbA1c was compared with that of the fully adjusted
-model to assess the influence of BMI adjustment.
+Given the strong correlation between BMI and waist circumference, an additional survey-weighted regression model was fitted without BMI.
+The estimated association between waist circumference and HbA1c was compared with that of the fully adjusted model to assess the influence of BMI adjustment.
 
 ```{r}
 model_no_BMI <- svyglm(
   LBXGH ~ BMXWAIST + RIDAGEYR + RIDRETH3 +
     log_cotinine + DMDEDUC2 + RIAGENDR,
-  design = analysis_design
-)
-
+  design = analysis_design)
 summary(model_no_BMI, df.resid = degf(analysis_design))
 ```
 
@@ -739,30 +476,14 @@ coef(model_no_BMI)["BMXWAIST"]
 ```
 
 **Interpretation**
+After removing BMI from the adjusted model, the regression coefficient for waist circumference decreased from 0.0202 to 0.0132, corresponding to a reduction of approximately 34.5%.
 
-After removing BMI from the adjusted model, the regression
-coefficient for waist circumference decreased from 0.0202
-to 0.0132, corresponding to a reduction of approximately
-34.5%.
-
-The association remained positive, although its magnitude
-was sensitive to BMI adjustment.
-
-The model including BMI was retained as the main model
-because it directly addresses the research question.
+The association remained positive, although its magnitude was sensitive to BMI adjustment. The model including BMI was retained as the main model because it directly addresses the research question.
 
 # Visualization of regression results
+A coefficient plot was generated to visualize the estimated association between waist circumference and HbA1c, with 95% confidence intervals, in the unadjusted model, the adjusted model, and separately for men and women in the interaction model.
 
-A coefficient plot was generated to visualize the estimated
-association between waist circumference and HbA1c, with 95%
-confidence intervals, in the unadjusted model, the adjusted
-model, and separately for men and women in the interaction model.
-
-In Model 3, the coefficient of waist circumference represents
-the slope in men (reference category). The slope in women was
-calculated as the sum of the waist circumference coefficient and
-the interaction coefficient, with its standard error derived
-from the variance-covariance matrix of the model.
+In Model 3, the coefficient of waist circumference represents the slope in men (reference category). The slope in women was calculated as the sum of the waist circumference coefficient and the interaction coefficient, with its standard error derived from the variance-covariance matrix of the model.
 
 ```{r}
 df <- degf(analysis_design)
@@ -780,8 +501,7 @@ se_slope_women <- sqrt(drop(t(L) %*% V3 %*% L))
 
 # p-value of the interaction (for the caption)
 p_interaction <- coef(summary(model3, df.resid = df))[
-  "BMXWAIST:RIAGENDRFemale", "Pr(>|t|)"
-]
+  "BMXWAIST:RIAGENDRFemale", "Pr(>|t|)"]
 
 effects <- tibble(
   model = c("Model 1: Unadjusted",
@@ -795,13 +515,11 @@ effects <- tibble(
   se = c(sqrt(vcov(model1)["BMXWAIST", "BMXWAIST"]),
          sqrt(vcov(model2)["BMXWAIST", "BMXWAIST"]),
          sqrt(V3["BMXWAIST", "BMXWAIST"]),
-         se_slope_women)
-) %>%
+         se_slope_women)) %>%
   mutate(
     CI_lower = estimate - qt(0.975, df) * se,
     CI_upper = estimate + qt(0.975, df) * se,
-    model    = factor(model, levels = rev(model))
-  )
+    model    = factor(model, levels = rev(model)))
 
 # Effects per 10 cm, in percentage points
 effects %>%
@@ -815,8 +533,7 @@ p_effects <- ggplot(effects, aes(x = estimate * 10, y = model,
   geom_errorbar(
     aes(xmin = CI_lower * 10, xmax = CI_upper * 10),
     width = 0.15,
-    orientation = "y"
-  ) +
+    orientation = "y") +
   geom_point(size = 3) +
   scale_colour_manual(values = c(`FALSE` = lsabd$teal, `TRUE` = lsabd$na), guide = "none") +
   labs(
@@ -824,41 +541,17 @@ p_effects <- ggplot(effects, aes(x = estimate * 10, y = model,
     x = "HbA1c difference per 10 cm waist circumference\n(percentage points, 95% CI)",
     y = NULL,
     caption = paste0("Waist circumference × sex interaction (Model 3): p = ",
-                     signif(p_interaction, 2))
-  )
+                     signif(p_interaction, 2)))
 
 save_figure(p_effects, "fig_03_waist_effect", width = 6.3, height = 3.5)
 p_effects
 ```
 
 **Interpretation**
-
-In both men and women, a larger waist circumference was
-associated with a higher HbA1c, with similar slopes
-(`r round(10 * b3["BMXWAIST"], 3)` and `r round(10 * slope_women, 3)`
-percentage points per 10 cm, respectively). The overlapping
-confidence intervals are consistent with the non-significant
-interaction (p = `r signif(p_interaction, 2)`).
+In both men and women, a larger waist circumference was associated with a higher HbA1c, with similar slopes (`r round(10 * b3["BMXWAIST"], 3)` and `r round(10 * slope_women, 3)` percentage points per 10 cm, respectively). The overlapping confidence intervals are consistent with the non-significant interaction (p = `r signif(p_interaction, 2)`).
 
 # Conclusion
-
-Waist circumference was positively associated with HbA1c
-levels in adults, both before and after adjustment for
-age, BMI, race/ethnicity, serum cotinine, educational
-attainment and sex.
-
-In the fully adjusted model, a 10 cm greater waist
-circumference was associated with an estimated increase
-of 0.202 percentage points in HbA1c (p = 0.000742).
-
-The interaction between waist circumference and sex
-was not statistically significant (p = 0.833).
-Therefore, there was no evidence that the association
-differed between men and women.
-
-The sensitivity analysis showed that the association
-remained positive after removing BMI, although its
-magnitude decreased.
+Waist circumference was positively associated with HbA1c levels in adults, both before and after adjustment for age, BMI, race/ethnicity, serum cotinine, educational attainment and sex. In the fully adjusted model, a 10 cm greater waist circumference was associated with an estimated increase of 0.202 percentage points in HbA1c (p = 0.000742). The interaction between waist circumference and sex was not statistically significant (p = 0.833). Therefore, there was no evidence that the association differed between men and women.The sensitivity analysis showed that the association remained positive after removing BMI, although its magnitude decreased.
 
 ## Limitations --> zouden we hier dan toevoegen: "Age is top-coded at 80 years, which slightly reduces the precision of age adjustment." en dit "About one third of cotinine values were at the limit of detection, so log-transformed cotinine only partially captures differences in nicotine exposure." --> als we exacte getal van die laatste willen weten kunnen we op regel 343-353 dit toevoegen "mean(analysis_data$LBDCOTLC == 1) * 100"
 
