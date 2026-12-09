@@ -169,10 +169,10 @@ nhanes_clean <- nhanes_clean %>%
 dim(nhanes_clean)
 ```
 
-**Interpretation**
+*interpretation*
 - One completely missing variable (BMIHEAD) was removed.
 - Of the 51 variables with only one unique non-missing value, only SDDSRVYR contained no missing values and was therefore removed.
-- The remaining 50 constant variables were retained for potential information about measurement availability or data quality, but will not be used as ordinary analysis features.
+- The remaining 50 variables were retained because their missingness patterns or comment codes may contain relevant information. Their suitability as analysis features will be evaluated separately.
 
 The dataset now contains 11,933 participants and 484 variables.
 
@@ -409,7 +409,7 @@ pca_scores %>% pivot_longer(c(Sex, Exam_period, Session), names_to = "Factor", v
   ggplot(aes(PC1, PC2, colour = Group)) + geom_point(alpha = 0.35, size = 0.7) +
   facet_wrap(~Factor) + scale_colour_cat() +
   labs(x = paste0("PC1 (", round(variance[1], 1), "%)"), y = paste0("PC2 (", round(variance[2], 1), "%)"))
-ggplot(pca_scores, aes(PC1, PC2, colour = Age)) + geom_point(alpha = 0.4) + scale_colour_cont()
+ggplot(pca_scores, aes(PC1, PC2, colour = Age)) + geom_point(alpha = 0.4) + scale_colour_cont()  + labs(x = paste0("PC1 (", round(variance[1], 1), "%)"),y = paste0("PC2 (", round(variance[2], 1), "%)"))
 ```
 
 ```{r}
@@ -422,19 +422,16 @@ sort(abs(pca$rotation[, 2]), decreasing = TRUE)[1:5]
 - PC1 and PC2 explained 14.2% and 12.2% of the total variance, respectively (26.4% combined).
 - PC1 was mainly associated with metabolic measurements, whereas PC2 was mainly associated with haematological and physiological measurements.
 - Partial separation between males and females was observed, particularly along PC2, suggesting that biological differences contribute to the observed variation.
-- No clear separation was observed according to examination period or examination session. --> hier nog toevoegen: "Note that examination session is partly confounded with fasting status, as morning participants were asked to fast."
+- Examination session may also be associated with fasting status, as morning participants were asked to fast. Therefore, potential session-related differences may reflect both biological and examination-related factors.
 
-Overall, the PCA revealed biological patterns without clear evidence of technical clustering in the first two principal components. Therefore, no additional correction for technical factors was applied during general preprocessing. However, technical effects cannot be completely excluded.
+Overall, the PCA suggested the presence of biological patterns without clear evidence of clustering according to examination period or examination session in the first two principal components. Therefore, no additional correction for these factors was applied during general preprocessing. However, technical effects cannot be excluded, as the first two principal components explain only part of the total variance.
 
 ## Summary and suitability for further analysis
 The preprocessed dataset retains all participants and preserves the original clinical measurement scales. General data quality issues were addressed, resulting in a dataset suitable as a starting point for subsequent analyses. Additional participant selection, feature selection, missing data handling, transformations and survey-weight selection will be performed when required in Parts 2, 3 and 4.
 
 ## Saving the preprocessed dataset
-The preprocessed dataset was saved in RDS and CSV format for subsequent analyses in R and Python, respectively. The RDS format preserves the variable types defined during preprocessing. The original raw data files remain unchanged.
+The preprocessed dataset was saved in RDS format for subsequent analyses in R. This format preserves the variable types defined during preprocessing, including factors and ordered factors. The original raw data files remain unchanged.
 ```{r}
 dir.create(here::here("data", "processed"), recursive = TRUE, showWarnings = FALSE)
 saveRDS(nhanes_clean, here::here("data", "processed", "nhanes_preprocessed.rds"))
 ```
-Ofwel moeten we toevoegen na regel 436: 
-write_csv(nhanes_clean, here::here("data", "processed", "nhanes_preprocessed.csv"))
-of we schrappen op regel 433 "and CSV" en "And python, respectively" omdat we geen Python gebruiken toch? 
