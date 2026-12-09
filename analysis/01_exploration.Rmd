@@ -29,7 +29,7 @@ codebook <- load_codebook()   # the codebook is Windows-1252 encoded
 ## Dataset description
 The National Health and Nutrition Examination Survey (NHANES) collects health-related information through interviews, physical examinations and laboratory measurements. The provided dataset is based on the August 2021–August 2023 NHANES cycle and contains information from four components: Demographics, Examination, Laboratory and Questionnaire. Each row represents a participant identified by a unique respondent sequence number (SEQN), while each column represents a variable. The accompanying codebook provides variable names, descriptions, original data files and NHANES components.
 
-Source: [CDC/NCHS, NHANES August 2021–August 2023 Data Documentation](https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/default.aspx?Cycle=2021-2023).
+Source: [CDC/NCHS, NHANES August 2021–August 2023 Data Documentation](https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/default.aspx?Cycle=2021-2023)
 
 ## Initial data exploration 
 ### Dimensions of the dataset
