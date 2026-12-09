@@ -18,7 +18,6 @@ source(here::here("R","utils.R"))
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
                       fig.width = 9, fig.height = 5, dpi = 150)
 ```
-
 ```{r load}
 nhanes_raw <- load_raw_data()
 codebook   <- load_codebook()
@@ -86,12 +85,10 @@ recoding_summary <- data.frame(
   variable = names(nhanes),
   missing_before = colSums(is.na(nhanes)),
   missing_after = colSums(is.na(nhanes_clean)))
-
 recoding_summary <- recoding_summary %>%
   mutate(n_recoded = missing_after - missing_before) %>%
   filter(n_recoded > 0) %>%
   arrange(desc(n_recoded))
-
 recoding_summary
 ```
 
@@ -157,7 +154,6 @@ Constant variables containing missing values were retained at this stage, as the
 # Identify fully constant variables
 fully_constant_vars <- constant_vars[
   colSums(is.na(nhanes_clean[constant_vars])) == 0]
-
 fully_constant_vars
 ```
 
@@ -165,7 +161,6 @@ fully_constant_vars
 # Remove fully constant variables
 nhanes_clean <- nhanes_clean %>%
   select(-all_of(fully_constant_vars))
-
 dim(nhanes_clean)
 ```
 
@@ -216,27 +211,22 @@ nominal_vars <- c(
   "RIDSTATR", "RIAGENDR", "RIDRETH1", "RIDRETH3",
   "RIDEXMON", "DMQMILIZ", "DMDBORN4", "DMDMARTZ",
   "RIDEXPRG", "DMDHRGND", "DMDHRMAZ",
-
   # Examination
   "BPAOARM", "BMDSTATS",
-
   # Laboratory and fasting questionnaire
   "PHQ020", "PHQ030", "PHQ040", "PHQ050",
   "PHQ060", "PHDSESNZ",
   "LBXHA", "LBXHBS", "LBXHBC", "LBDHBG",
   "LBXHCR", "LBDHCI", "LBXHCG", "LBDHEG",
   "LBDHEM", "URXPREG",
-
   # Questionnaire
   "ALQ111", "ALQ151", "DBQ010", "DBQ301",
   "DBQ330", "DBQ360", "DBQ370", "DBQ390",
   "DBQ400", "DBQ421", "DBQ424", "DBQ930",
   "DBQ935", "DBQ940", "DBQ945", "ECQ080",
   "ECQ090", "MCQ080E")
-
 nhanes_clean <- nhanes_clean %>%
   mutate(across(all_of(nominal_vars), as.factor))
-
 length(nominal_vars)
 ```
 
@@ -244,18 +234,9 @@ length(nominal_vars)
 Ordinal variables represent categories with a natural order. Selected variables representing ordered categories were converted into ordered factors.
 
 ```{r}
-ordinal_vars <- c(
-  "DMDYRUSR",
-  "DMDEDUC2",
-  "DMDHRAGZ",
-  "DMDHREDZ",
-  "DMDHSEDZ",
-  "BPAOCSZ",
-  "BMDBMIC")
-
+ordinal_vars <- c("DMDYRUSR","DMDEDUC2","DMDHRAGZ","DMDHREDZ","DMDHSEDZ","BPAOCSZ","BMDBMIC")
 nhanes_clean <- nhanes_clean %>%
   mutate(across(all_of(ordinal_vars), as.ordered))
-
 length(ordinal_vars)
 ```
 
@@ -269,7 +250,6 @@ length(ordinal_vars)
 ```{r}
 # Compare variable types before and after preprocessing
 table(sapply(nhanes, function(x) class(x)[1]))
-
 table(sapply(nhanes_clean, function(x) class(x)[1]))
 ```
 
@@ -348,13 +328,7 @@ The exploratory analysis identified right-skewed distributions and differences i
 
 ### Summary of preprocessing decisions 
 
-The preprocessing steps were based on the findings of the exploratory analysis. The aim was to improve data quality while preserving relevant biological and clinical information.
-
-General data quality issues were addressed, whereas analysis-specific preprocessing decisions were postponed until Parts 2, 3 and 4.
-
-After preprocessing, the dataset contains 11,933 participants and 448 variables, compared with 11,933 participants and 486 variables in the original dataset.--> moet het hier niet "After preprocessing, the dataset contains 11,933 participants and 443 variables, compared with 11,933 participants and 486 variables in the original dataset." zijn?  
-
-The original dataset remains unchanged, and no participants were excluded during general preprocessing.
+The preprocessing steps were based on the findings of the exploratory analysis. The aim was to improve data quality while preserving relevant biological and clinical information.General data quality issues were addressed, whereas analysis-specific preprocessing decisions were postponed until Parts 2, 3 and 4. After preprocessing, the dataset contains 11,933 participants and 443 variables, compared with 11,933 participants and 486 variables in the original dataset. The original dataset remains unchanged, and no participants were excluded during general preprocessing.
 
 ## Quality control after preprocessing
 ### Data integrity and before/after comparison
@@ -363,7 +337,6 @@ The original dataset remains unchanged, and no participants were excluded during
 stopifnot(identical(nhanes$SEQN, nhanes_clean$SEQN),
           !anyNA(nhanes_clean$SEQN),
           !anyDuplicated(nhanes_clean$SEQN))
-
 tibble(dataset = c("Raw", "Preprocessed"),
        participants = c(nrow(nhanes), nrow(nhanes_clean)),
        variables = c(ncol(nhanes), ncol(nhanes_clean)),
@@ -378,26 +351,43 @@ recoding_summary %>% slice_max(n_recoded, n = 10) %>%
   ggplot(aes(reorder(variable, n_recoded), n_recoded)) + geom_col(fill = lsabd$teal) + coord_flip() +
   labs(x = NULL, y = "Values recoded to NA", title = "Effect of special-code recoding")
 ```
+Special-code recoding improved data quality by preventing invalid response codes from being interpreted as valid numerical observations.
 
 ### Biological and technical patterns: PCA
-PCA was performed on a selection of routine clinical measurements in examined adults to explore potential biological and technical patterns. Only participants with complete data for the selected variables were included. The variables were standardised because they were measured on different scales. This exploratory analysis did not modify the general preprocessed dataset.
+PCA was performed on a selection of routine clinical measurements in examined adults to explore potential biological and technical patterns. Only participants with complete data for the selected variables were included. Selected right-skewed laboratory variables were log-transformed before standardisation to reduce the influence of extreme values. The variables were standardised because they were measured on different scales. This exploratory analysis did not modify the general preprocessed dataset.
 
 ```{r}
-pca_panel <- c("LBXWBCSI", "LBXHGB", "LBXMCVSI", "LBXPLTSI", "LBXSATSI", "LBXSASSI", "LBXSAL", "LBXSCR", "LBXSGL", "LBXSUA", "LBDHDD", "LBXTC", "LBXSTR", "LBXGH", "LBXHSCRP", "LBXVIDMS", "mean_SBP", "mean_DBP", "BMXBMI", "BMXHT")
-adults <- nhanes_clean %>% filter(RIDSTATR == "2", RIDAGEYR >= 20)
-pca_input <- adults %>% select(all_of(pca_panel))
+pca_panel <- c(
+  "LBXWBCSI", "LBXHGB", "LBXMCVSI", "LBXPLTSI",
+  "LBXSATSI", "LBXSASSI", "LBXSAL", "LBXSCR",
+  "LBXSGL", "LBXSUA", "LBDHDD", "LBXTC",
+  "LBXSTR", "LBXGH", "LBXHSCRP", "LBXVIDMS",
+  "mean_SBP", "mean_DBP", "BMXBMI", "BMXHT")
+adults <- nhanes_clean %>%
+  filter(RIDSTATR == "2", RIDAGEYR >= 20)
+skewed_vars <- c(
+  "LBXSATSI", "LBXSASSI", "LBXSGL",
+  "LBXSTR", "LBXGH", "LBXHSCRP", "LBXSCR")
+pca_input <- adults %>%
+  select(all_of(pca_panel))
+# Verify that log transformation is possible
+stopifnot(all(sapply(
+  pca_input[skewed_vars],
+  function(x) all(is.finite(x[!is.na(x)]) &
+                  x[!is.na(x)] > 0))))
+# Log-transform right-skewed variables
+pca_input <- pca_input %>%
+  mutate(across(all_of(skewed_vars), log))
 keep <- complete.cases(pca_input)
-tibble(eligible = nrow(adults), included = sum(keep), excluded = sum(!keep))
-pca <- prcomp(pca_input[keep, ], center = TRUE, scale. = TRUE)
+tibble(
+  eligible = nrow(adults),
+  included = sum(keep),
+  excluded = sum(!keep))
+pca <- prcomp(pca_input[keep, ],
+              center = TRUE, scale. = TRUE)
 variance <- 100 * pca$sdev^2 / sum(pca$sdev^2)
 round(variance[1:5], 1)
 ```
-
-ik zou regel 388 vervangen door volgende code (en daarna opnieuw knitten en regel 422-424 aanpassen aan de nieuwe percentages dat we uitkomen):
-skewed_vars <- c("LBXSATSI", "LBXSASSI", "LBXSGL", "LBXSTR", "LBXGH", "LBXHSCRP", "LBXSCR")
-pca_input <- adults %>% select(all_of(pca_panel)) %>%
-  mutate(across(all_of(skewed_vars), log))
-en dan op regel 383 toevoegen: "Right-skewed laboratory variables were log-transformed before standardisation." 
 
 ```{r}
 pca_scores <- as_tibble(pca$x[, 1:2]) %>% mutate(
@@ -418,10 +408,10 @@ sort(abs(pca$rotation[, 2]), decreasing = TRUE)[1:5]
 ```
 
 **Interpretation**
-- Special-code recoding improved data quality by preventing invalid response codes from being interpreted as valid numerical observations. --> zou je deze zin niet best verplaatsen net onder de grafiekchunk op regel 376-380 want dit gaat niet echt over de PCA maar over de recoding.
-- PC1 and PC2 explained 14.2% and 12.2% of the total variance, respectively (26.4% combined).
-- PC1 was mainly associated with metabolic measurements, whereas PC2 was mainly associated with haematological and physiological measurements.
-- Partial separation between males and females was observed, particularly along PC2, suggesting that biological differences contribute to the observed variation.
+- Of the 6,064 eligible adults, 5,185 (85.5%) were included in the PCA based on complete data for the selected variables.
+- PC1 and PC2 explained 15.8% and 13.6% of the total variance, respectively (29.4% combined).
+- PC1 was mainly associated with metabolic and inflammatory measurements, whereas PC2 was mainly associated with haematological, anthropometric and liver-related measurements.
+- Differences in PCA scores between males and females were observed, particularly along PC2, suggesting that biological differences contribute to the observed variation.
 - Examination session may also be associated with fasting status, as morning participants were asked to fast. Therefore, potential session-related differences may reflect both biological and examination-related factors.
 
 Overall, the PCA suggested the presence of biological patterns without clear evidence of clustering according to examination period or examination session in the first two principal components. Therefore, no additional correction for these factors was applied during general preprocessing. However, technical effects cannot be excluded, as the first two principal components explain only part of the total variance.
