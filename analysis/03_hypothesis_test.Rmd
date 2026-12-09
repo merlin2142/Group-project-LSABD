@@ -27,9 +27,22 @@ dim(nhanes_clean)
 
 Is waist circumference associated with HbA1c levels in adults after adjusting for age, BMI, race/ethnicity, serum cotinine levels and educational attainment, and does this association differ between men and women?
 
-## Explanation
+voorstel: 
+"**Primary research question**
 
+Is waist circumference associated with HbA1c levels in adults after adjusting for age, sex, BMI, race/ethnicity, serum cotinine levels and educational attainment?
+
+**Secondary research question**
+
+Does the adjusted association between waist circumference and HbA1c differ between men and women?"
+
+## Explanation
 Waist circumference and BMI are both anthropometric measures related to body composition. However, waist circumference provides additional information about abdominal adiposity. This analysis aims to investigate whether waist circumference is associated with HbA1c independently of BMI and other potential confounding variables. Furthermore, an interaction between waist circumference and sex will be examined to determine whether this association differs between men and women.
+
+voorstel: 
+"Waist circumference and BMI are both anthropometric measures related to body composition. However, waist circumference provides an indication of abdominal adiposity, whereas BMI does not distinguish between different patterns of body fat distribution.
+
+This analysis aims to investigate whether waist circumference is associated with HbA1c after accounting for BMI and other selected covariates. Furthermore, an interaction between waist circumference and sex will be examined to determine whether this association differs between men and women."
 
 ## Hypotheses
 
@@ -56,6 +69,13 @@ The following variables were selected to investigate the association between wai
 | Sex | RIAGENDR | Binary categorical | Covariate and effect modifier |
 
 Age, BMI, race/ethnicity, serum cotinine and educational attainment were selected as potential confounding variables. Sex was included both as a covariate and as a potential effect modifier. Serum cotinine was used as a biomarker of recent nicotine exposure rather than a direct measure of smoking status.
+
+voorstel: 
+"Age, BMI, race/ethnicity, serum cotinine and educational attainment were selected as potential confounding variables because they may be associated with body composition and glucose metabolism.
+
+BMI was included to account for overall body size relative to height. Serum cotinine was used as a biomarker of recent nicotine exposure rather than a direct measure of smoking status. Educational attainment was included as an indicator of socioeconomic circumstances.
+
+Sex was included both as a covariate and as a potential effect modifier because body fat distribution and glucose metabolism may differ between men and women."
 
 ```{r}
 selected_vars <- c(
@@ -102,18 +122,6 @@ missing_summary <- tibble(
   arrange(desc(missing_pct))
 
 missing_summary
-```
-
-```{r}
-ggplot(missing_summary,
-       aes(x = reorder(variable, missing_pct),
-           y = missing_pct)) +
-  geom_col(fill = lsabd$teal) +
-  coord_flip() +
-  labs(
-    title = "Missingness in selected variables",
-    x = "Variable",
-    y = "Missing values (%)")
 ```
 
 ## Availability of complete cases
@@ -164,7 +172,9 @@ table(analysis_data$RIAGENDR)
 ```
 
 **Interpretation**
-Participants with complete and incomplete data showed similar mean age and waist circumference. Participants with incomplete data had slightly higher mean BMI and HbA1c levels and a higher proportion of women. These differences indicate that potential selection bias cannot be excluded. The complete-case analysis dataset contains 5,219 participants, including 2,384 men and 2,835 women. No missing values remain in the eight selected variables. Complete-case analysis was considered a reasonable approach, although potential selection bias should be acknowledged when interpreting the results.
+Participants with complete and incomplete data showed similar mean age and waist circumference. Participants with incomplete data had slightly higher mean BMI and HbA1c levels and a higher proportion of women.
+
+The complete-case analysis dataset contains 5,219 participants, including 2,384 men and 2,835 women. No missing values remain in the eight selected variables. Complete-case analysis was selected as a pragmatic approach given the high proportion of complete observations. However, potential selection bias should be acknowledged when interpreting the results.
 
 ## Encoding categorical variables
 Meaningful labels were assigned to the categorical variables to facilitate interpretation of the statistical models and visualizations. Educational attainment was treated as an unordered factor to allow direct comparisons between educational categories without assuming a specific trend across education levels.
@@ -185,7 +195,7 @@ analysis_data <- analysis_data %>%
         "Non-Hispanic White",
         "Non-Hispanic Black",
         "Non-Hispanic Asian",
-        "Other race")),
+        "Other race, including multiracial")),
     DMDEDUC2 = factor(
       DMDEDUC2,
       levels = c("1", "2", "3", "4", "5"),
@@ -241,8 +251,17 @@ names(analysis_data)[
 Serum cotinine showed a strongly right-skewed distribution. A natural logarithmic transformation was applied to reduce the skewness and allow a potentially more appropriate functional relationship with HbA1c.
 
 ```{r}
+# Check for zero or negative values
+sum(analysis_data$LBXCOT <= 0, na.rm = TRUE)
+
 analysis_data <- analysis_data %>%
   mutate(log_cotinine = log(LBXCOT))
+
+# Verify log-transformed values
+sum(!is.finite(analysis_data$log_cotinine))
+
+# Percentage of cotinine measurements below the LOD
+mean(analysis_data$LBDCOTLC == 1, na.rm = TRUE) * 100
 
 ggplot(analysis_data, aes(x = log_cotinine)) +
   geom_histogram(bins = 50, fill = lsabd$teal, color = lsabd$bg) +
@@ -289,7 +308,7 @@ ggplot(analysis_data,
   geom_smooth(method = "lm", se = FALSE) +
   scale_colour_sex() +
   labs(
-    title = "Association between waist circumference and HbA1c",
+    title = "Unadjusted association between wais circumference and HbA1c",
     x = "Waist circumference (cm)",
     y = "HbA1c (%)",
     color = "Sex")
@@ -300,7 +319,7 @@ Men had a higher mean waist circumference and slightly higher mean HbA1c levels 
 
 # Statistical analysis
 ## Statistical approach
-Multiple linear regression was selected because HbA1c is a continuous outcome variable.
+Linear regression was selected because HbA1c is a continuous outcome variable.
 
 Three models were fitted:
 - Model 1: unadjusted association between waist
@@ -311,10 +330,10 @@ Three models were fitted:
 - Model 3: adjusted model including an interaction
   between waist circumference and sex.
 
-The complex NHANES sampling design was accounted for using survey-weighted linear regression.A significance level of 0.05 was used.
+The complex NHANES sampling design was accounted for using survey-weighted linear regression. A significance level of 0.05 was used.
 
 ## Survey design
-The survey design provided 15 degrees of freedom. The default residual degrees of freedom were insufficient for hypothesis testing in the interaction model. Therefore, the survey design degrees of freedom were used consistently for hypothesis testing across all three models. This approach retains the survey weights, stratification and clustering. --> ik zou hier nog achter zetten "Following the NCHS analytic guidelines, design degrees of freedom (number of PSUs minus number of strata) were used for inference." want dan weten ze waarvan onze keuze komt als ze zich afvragen waarom 15 df.
+The complex NHANES sampling design was accounted for using phlebotomy weights (WTPH2YR_GHB_L), stratification (SDMVSTRA) and clustering (SDMVPSU). Following the NCHS approach for calculating survey design degrees of freedom (number of PSUs minus number of strata), the analysis design provided 15 degrees of freedom. Because the default residual degrees of freedom were insufficient for hypothesis testing in the interaction model, design degrees of freedom were used consistently for hypothesis testing and confidence interval estimation across all three models.
 
 ```{r}
 survey_data <- nhanes_clean %>%
@@ -336,11 +355,13 @@ analysis_design$variables <- analysis_data[
   match(analysis_design$variables$SEQN, analysis_data$SEQN),]
 # Verify the number of participants
 nrow(analysis_design$variables)
+stopifnot(
+  nrow(analysis_design$variables) == nrow(analysis_data),
+  setequal(analysis_design$variables$SEQN, analysis_data$SEQN))
 ```
 
 ## Regression models
 ### Model 1: Unadjusted association
-
 ```{r}
 model1 <- svyglm(
   LBXGH ~ BMXWAIST,
@@ -349,7 +370,6 @@ summary(model1, df.resid = degf(analysis_design))
 ```
 
 ### Model 2: Adjusted association
-
 ```{r}
 model2 <- svyglm(
   LBXGH ~ BMXWAIST + RIDAGEYR + BMXBMI +
@@ -359,7 +379,6 @@ summary(model2, df.resid = degf(analysis_design))
 ```
 
 ### Model 3: Interaction with sex
-
 ```{r}
 model3 <- svyglm(
   LBXGH ~ BMXWAIST * RIAGENDR + RIDAGEYR +
@@ -410,11 +429,11 @@ results
 ```
 
 ### Interpretation
-In the unadjusted model, waist circumference was positively associated with HbA1c (β = 0.0161, p < 0.001). After adjustment for age, BMI, race/ethnicity, serum cotinine, educational attainment and sex, the association remained statistically significant and slightly increased (β = 0.0202, 95% CI: 0.0100–0.0304, p < 0.001).
+In the unadjusted model, waist circumference was positively associated with HbA1c (β = 0.0161, p < 0.001). After adjustment for age, BMI, race/ethnicity, serum cotinine, educational attainment and sex, the association remained statistically significant and the regression coefficient increased (β = 0.0202, 95% CI: 0.0100–0.0304, p < 0.001).
 
-A 10 cm higher waist circumference was associated with an estimated 0.202 percentage point higher HbA1c, holding the other variables constant.--> ik zou dit hier nog toevoegen:"Notably, the coefficient increased after adjustment. Because waist circumference and BMI are highly correlated, the adjusted coefficient reflects the effect of a larger waist at a given BMI, i.e. relatively more abdominal fat."
+A 10 cm higher waist circumference was associated with an estimated 0.202 percentage point higher HbA1c, holding the other variables constant. At a given BMI, a larger waist circumference may reflect greater abdominal adiposity.
 
-The interaction between waist circumference and sex was not statistically significant (β = 0.0006, p = 0.833). Therefore, there was no statistical evidence that the association differed between men and women.
+The interaction between waist circumference and sex was not statistically significant (β = 0.0006, p = 0.833). Therefore, there was no statistical evidence that the adjusted association differed between men and women.
 
 ## Model diagnostics
 Model diagnostics were performed on the full interaction model to assess the suitability of the linear regression approach. Residual plots were used to assess linearity, constant variance and deviations from normality. Multicollinearity was also assessed, with particular attention to BMI and waist circumference.
@@ -446,17 +465,23 @@ Nevertheless, these deviations and potential model misspecification should be co
 BMI and waist circumference are related anthropometric measurements. Their correlation was assessed to identify potential multicollinearity. Variance inflation factors (VIFs) were calculated to evaluate multicollinearity among the explanatory variables.
 
 ```{r}
+# Pearson correlation between waist circumference and BMI
+cor(analysis_data$BMXWAIST, analysis_data$BMXBMI)
+
 # Assess multicollinearity using an ordinary linear model
 vif_model <- lm(
   formula(model2),
   data = analysis_data)
+
 car::vif(vif_model)
 ```
 
 **Interpretation**
-BMI and waist circumference showed a strong positive Pearson correlation (r = 0.895). --> waar wordt dit berekend? Moeten we niet aan regel 692-700 deze code toevoegen voor dit getal te krijgen: cor(analysis_data$BMXWAIST, analysis_data$BMXBMI)
+BMI and waist circumference showed a strong positive Pearson correlation (r = 0.895).
 
-The VIF values for waist circumference (7.93) and BMI (7.62) indicated substantial multicollinearity. The remaining variables showed no substantial multicollinearity. BMI was retained in the main regression models because adjustment for BMI is part of the research question. However, an additional model without BMI was fitted to assess the sensitivity of the results to its inclusion.
+The VIF values for waist circumference (7.93) and BMI (7.62) indicated substantial multicollinearity in the unweighted diagnostic model. The remaining variables showed no substantial multicollinearity based on the VIF and adjusted GVIF values.
+
+BMI was retained in the main regression models because adjustment for BMI is part of the research question. However, an additional model without BMI was fitted to assess the sensitivity of the results to its inclusion.
 
 ## Sensitivity analysis
 Given the strong correlation between BMI and waist circumference, an additional survey-weighted regression model was fitted without BMI.
@@ -468,6 +493,9 @@ model_no_BMI <- svyglm(
     log_cotinine + DMDEDUC2 + RIAGENDR,
   design = analysis_design)
 summary(model_no_BMI, df.resid = degf(analysis_design))
+# Percentage reduction after removing BMI
+100 * (1 - coef(model_no_BMI)["BMXWAIST"] /
+         coef(model2)["BMXWAIST"])
 ```
 
 ```{r}
@@ -548,34 +576,25 @@ p_effects
 ```
 
 **Interpretation**
-In both men and women, a larger waist circumference was associated with a higher HbA1c, with similar slopes (`r round(10 * b3["BMXWAIST"], 3)` and `r round(10 * slope_women, 3)` percentage points per 10 cm, respectively). The overlapping confidence intervals are consistent with the non-significant interaction (p = `r signif(p_interaction, 2)`).
+In both men and women, a larger waist circumference was associated with a higher HbA1c, with similar estimated slopes (`r round(10 * b3["BMXWAIST"], 3)` and `r round(10 * slope_women, 3)` percentage points per 10 cm, respectively). The interaction test provided no statistical evidence that the slopes differed between men and women (p = `r signif(p_interaction, 2)`).
 
 # Conclusion
 Waist circumference was positively associated with HbA1c levels in adults, both before and after adjustment for age, BMI, race/ethnicity, serum cotinine, educational attainment and sex. In the fully adjusted model, a 10 cm greater waist circumference was associated with an estimated increase of 0.202 percentage points in HbA1c (p = 0.000742). The interaction between waist circumference and sex was not statistically significant (p = 0.833). Therefore, there was no evidence that the association differed between men and women.The sensitivity analysis showed that the association remained positive after removing BMI, although its magnitude decreased.
 
-## Limitations --> zouden we hier dan toevoegen: "Age is top-coded at 80 years, which slightly reduces the precision of age adjustment." en dit "About one third of cotinine values were at the limit of detection, so log-transformed cotinine only partially captures differences in nicotine exposure." --> als we exacte getal van die laatste willen weten kunnen we op regel 343-353 dit toevoegen "mean(analysis_data$LBDCOTLC == 1) * 100"
+voorstel: "Waist circumference was positively associated with HbA1c levels in adults, both before and after adjustment for age, BMI, race/ethnicity, serum cotinine, educational attainment and sex. In the fully adjusted model, a 10 cm greater waist circumference was associated with an estimated 0.202 percentage point higher HbA1c (95% CI: 0.100–0.304, p < 0.001). Therefore, the primary null hypothesis was rejected.
 
-- The cross-sectional nature of the NHANES data does not
-  allow causal conclusions.
+The interaction between waist circumference and sex was not statistically significant (p = 0.833). Therefore, the secondary null hypothesis could not be rejected.
 
-- Complete-case analysis may have introduced selection
-  bias due to the exclusion of participants with missing
-  values.
+The sensitivity analysis showed that the association remained positive after removing BMI, although its magnitude decreased."
 
-- Strong multicollinearity between BMI and waist
-  circumference may have reduced the precision of the
-  regression estimates.
+## Limitations
 
-- Residual plots indicated heteroscedasticity and
-  deviations from normality. Survey-weighted regression
-  provides design-based standard errors, but potential
-  model misspecification remains a limitation.
-
-- The limited survey design degrees of freedom restricted
-  statistical inference. Survey design degrees of freedom
-  were used instead of the default residual degrees of
-  freedom for hypothesis testing.
-
-- Residual confounding by variables not included in the
-  regression models cannot be excluded.
-
+- Age was top-coded at 80 years, limiting the precision of age adjustment among older participants.
+- A substantial proportion of serum cotinine measurements were below the limit of detection, limiting the ability to distinguish between participants with low levels of nicotine exposure.
+- The cross-sectional nature of the NHANES data does not allow causal conclusions.
+- Complete-case analysis may have introduced selection bias due to the exclusion of participants with missing values.
+- Strong multicollinearity between BMI and waist circumference may have reduced the precision of the regression estimates.
+- Residual plots indicated heteroscedasticity and deviations from normality. Survey-weighted regression provides design-based standard errors, but potential model misspecification remains a limitation.
+- The limited survey design degrees of freedom restricted statistical inference. Survey design degrees of freedom were used instead of the default residual degrees of freedom for hypothesis testing.
+- Residual confounding by variables not included in the regression models cannot be excluded.
+- Statistical power to detect an interaction between waist circumference and sex may have been limited. A non-significant interaction does not necessarily indicate that the association is identical in men and women.
