@@ -156,7 +156,7 @@ Overall, 53.49% of the dataset consists of missing values. Further investigation
 
 ### Missingness per variable
 #### Calculating missingness per variable
-To identify variables with a high proportion of missing values, the number and percentage of missing values were calculated for each variable. This allows us to identify variables that may require particular attention during preprocessing.
+To identify variables with a high proportion of missing values, the percentage of missing values was calculated for each variable. This allows us to identify variables that may require particular attention during preprocessing.
 
 ```{r}
 missing_variables <- tibble(
@@ -167,21 +167,13 @@ missing_variables <- tibble(
 #### Distribution of missingness across variables
 
 ```{r}
-missing_variables <- missing_variables %>%
-  mutate(missing_group = cut(
-    missing_percentage,
-    breaks = c(-0.1, 0, 10, 25, 50, 75, 90, 100),
-    labels = c("0%", "0-10%", "10-25%", "25-50%",
-               "50-75%", "75-90%", "90-100%")
-  ))
-
-ggplot(missing_variables, aes(x = missing_group)) +
-  geom_bar(fill = lsabd$teal) +
+ggplot(missing_variables, aes(x = missing_percentage)) +
+  geom_histogram(binwidth = 10, 
+                 fill = lsabd$teal, color = lsabd$bg) +
   labs(
     title = "Distribution of missingness across variables",
     x = "Percentage of missing values",
-    y = "Number of variables"
-  )
+    y = "Number of variables")
 ```
 
 Missingness varies considerably across variables. Most variables contain between 25% and 50% missing values, while some variables contain more than 90% missing values.
@@ -313,7 +305,7 @@ table(nhanes$DMDEDUC2, useNA = "ifany")
 
 For DMDEDUC2, codes 1–5 represent valid education categories, while codes 7 and 9 represent "Refused" and "Don't know", respectively. Eleven participants have a recorded value of 9. These values represent missing information and will be recoded as NA during preprocessing. Recoding must be based on the official variable-specific NHANES documentation.
 
-#### Screening for potential special response codes --> kan ook weg?--> dit zou ik niet weghalen want deze screening toont welke variabelen speciale codes (7/9/77/99/...) bevatten en verantwoordt zo de lijst met variabelen die we in 02_preprocessing recoderen; ze toont ook dat blind recoderen niet kan, omdat sommige van die waarden echte antwoorden zijn (bv. DMDHHSIZ = 7 personen, ALQ121 = 9 is een geldige categorie).
+#### Screening for potential special response codes 
 
 ```{r}
 # Select demographic and questionnaire variables
@@ -330,9 +322,7 @@ special_code_summary <- tibble(
   variable = response_vars,
   n_potential_codes = sapply(
     nhanes[response_vars],
-    function(x) sum(x %in% special_codes)
-  )
-)
+    function(x) sum(x %in% special_codes)))
 
 special_code_summary %>%
   filter(n_potential_codes > 0) %>%
@@ -427,18 +417,15 @@ ggplot(lod_summary %>% filter(n_available > 0),
     binwidth = 10,
     boundary = 0,
     fill = lsabd$teal,
-    color = lsabd$bg
-  ) +
+    color = lsabd$bg) +
   geom_vline(
     xintercept = 50,
     linetype = "dashed",
-    color = lsabd$amber
-  ) +
+    color = lsabd$amber) +
   labs(
     title = "Distribution of percentages below the LOD",
     x = "Percentage of observations below the LOD",
-    y = "Number of laboratory comment variables"
-  )
+    y = "Number of laboratory comment variables")
 ```
 
 #### Interpretation
@@ -449,15 +436,14 @@ ggplot(lod_summary %>% filter(n_available > 0),
 The original reported values and corresponding comment codes will be retained during general preprocessing. The proportion of values below the LOD will be considered during analysis-specific feature selection.
 
 ### Distributions and outliers
-Six continuous variables were selected to investigate their distributions, skewness and potential extreme values. The analysis was restricted to examined adult participants to improve comparability.
+Six continuous variables representing anthropometric measurements, blood pressure and laboratory biomarkers were selected to investigate their distributions, skewness and potential extreme values. The analysis was restricted to examined adult participants (≥ 20 years) to improve comparability.
 
 #### Distribution of continuous variables
 
 ```{r}
 selected_vars <- c(
   "BMXBMI", "BPXOSY1", "LBXTC",
-  "LBXHSCRP", "LBXSTR", "LBXGH"
-)
+  "LBXHSCRP", "LBXSTR", "LBXGH")
 
 distribution_data <- nhanes %>%
   filter(RIDSTATR == 2, RIDAGEYR >= 20) %>%
@@ -532,11 +518,9 @@ ggplot(nhanes %>%
     y = "Number of participants")
 ```
 
-The distributions of continuous variables were examined using histograms. Potential outliers were identified using the IQR rule.
+Potential outliers do not necessarily represent measurement errors, as extreme values may reflect genuine biological variation or underlying disease. Right-skewed distributions may also result in a relatively high proportion of IQR-based outliers.
 
-However, observations classified as outliers are not necessarily incorrect. In clinical data, extreme values may reflect genuine biological variation or underlying disease. Moreover, right-skewed distributions can result in a relatively large number of observations being classified as outliers.
-
-A logarithmic scale was explored as a potential approach for dealing with right-skewed variables. The need for transformation will depend on the characteristics of the variable and the requirements of the subsequent statistical analysis. No observations were removed or transformed at this stage.
+A logarithmic scale was explored to assess whether transformation could reduce skewness. Transformations will be considered separately for subsequent analyses, depending on the variable and statistical method. No observations were removed or transformed at this stage.
 
 ### Redundant and uninformative variables
 Variables without variation provide no information for distinguishing between participants. Therefore, the number of unique non-missing values was calculated for each variable to identify completely missing and constant variables.
@@ -569,7 +553,7 @@ cor(nhanes$LBXSGL,
   use = "complete.obs")
 ```
 
-Some laboratory measurements are represented in different units. For example, LBXSGL and LBDSGLSI represent glucose concentrations in mg/dL and mmol/L, respectively. Both variables represent the same measurement; the correlation is not exactly 1 (r = 0.990) only because the SI values are rounded. During preprocessing, missingness patterns will be evaluated before selecting one representation.
+Some laboratory measurements are represented in different units. For example, LBXSGL and LBDSGLSI represent glucose concentrations in mg/dL and mmol/L, respectively. These variables represent the same underlying measurement and are strongly correlated (r = 0.990). During preprocessing, their missingness patterns will be evaluated before selecting one representation.
 
 #### Correlation between clinical variables
 
