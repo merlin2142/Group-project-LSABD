@@ -27,13 +27,14 @@ Because waist circumference and BMI are strongly correlated (r = 0.90), the wais
 │   ├── raw/              the 2 original NHANES files (not in Git, see "Data" below)
 │   └── processed/        preprocessed dataset, made automatically by 02 (not in Git)
 ├── R/
-│   └── utils.R           shared paths, loading functions, study population, plot helpers
+│   ├── utils.R           shared paths, loading functions, study population, save helpers
+│   └── style.R           house style: colours, ggplot theme and scales
 ├── analysis/
 │   ├── 01_exploration.Rmd        Part 1a  explore the raw data
 │   ├── 02_preprocessing.Rmd      Part 1b  preprocess → data/processed/nhanes_preprocessed.rds
 │   ├── 03_hypothesis_test.Rmd    Part 2   research question + multivariable model
-│   ├── 04_multiple_testing.Rmd   Part 3   93 features, diabetes-range vs normal HbA1c, FDR correction
-│   └── 05_machine_learning.Rmd   Part 4   classifier for elevated HbA1c (≥ 5.7 %)
+│   ├── 04_multiple_testing.Rmd   Part 3   90 features, diabetes-range vs normal HbA1c, FDR correction
+│   └── 05_Machine_learning.ipynb Part 4   machine learning model for HbA1c (Python notebook)
 ├── results/
 │   ├── figures/          figures (PNG + PDF), named fig_<part>_<name>
 │   └── tables/           result tables (CSV), named tab_<part>_<name>
@@ -56,9 +57,12 @@ Background on the variables: <https://wwwn.cdc.gov/nchs/nhanes/continuousnhanes/
 
 1. Open `Group-project-LSABD.Rproj` in RStudio (this sets the project root for all paths).
 2. Install the packages once:
-   `install.packages(c("tidyverse", "here", "rmarkdown", "survey", "ggrepel", "recipes", "glmnet", "ranger", "patchwork", "ragg"))`
+   `install.packages(c("tidyverse", "here", "rmarkdown", "survey", "car", "ggrepel", "patchwork", "ragg"))`
    and the font IBM Plex Sans (see `style guide/style_guide.pdf`, section 1).
-3. Knit any file in `analysis/`. Parts 2–4 load the preprocessed data with `load_preprocessed()`;
+3. Knit any `.Rmd` file in `analysis/`. Parts 2 and 3 load the preprocessed data with `load_preprocessed()`;
    if it does not exist yet, `02_preprocessing.Rmd` is knitted automatically first.
+4. Part 4 is a Jupyter notebook (Python 3). Install its packages once with
+   `pip install pandas numpy matplotlib seaborn scikit-learn pyreadr`.
+   It reads `data/processed/nhanes_preprocessed.rds`, so knit `02_preprocessing.Rmd` first.
 
 Figures and tables are saved in `results/`.

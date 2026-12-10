@@ -255,7 +255,7 @@ p_volcano <- ggplot(volcano, aes(estimate, -log10(p.value), colour = direction))
        y = expression(-log[10]~"p-value"), colour = NULL,
        title = sprintf("%d of %d features differ between diabetes-range and normal HbA1c",
                        sum(results$significant), nrow(results)),
-       subtitle = "Linear model per feature, adjusted for age, sex and log(cotinine); Benjamini–Hochberg")
+       subtitle = "Linear model per feature, adjusted for age, sex and log(cotinine); Benjamini-Hochberg")
 
 save_figure(p_volcano, "fig_04_volcano", width = 6.3, height = 4.5)
 p_volcano

@@ -406,11 +406,14 @@ pca_plot_by <- function(group) {
     labs(title = group, colour = NULL) +
     guides(colour = guide_legend(override.aes = list(size = 2)))
 }
-p_pca_factors <- patchwork::wrap_plots(lapply(c("Sex", "Exam period", "Session"), pca_plot_by))
+p_pca_factors <- patchwork::wrap_plots(lapply(c("Sex", "Exam period", "Session"), pca_plot_by)) +
+  patchwork::plot_annotation(title = "PCA of 20 routine measurements in examined adults",
+                             theme = theme_lsabd(base_size = 14))
 save_figure(p_pca_factors, "fig_02_pca_factors", width = 9, height = 4)
 p_pca_factors
 
-p_pca_age <- ggplot(pca_scores, aes(PC1, PC2, colour = Age)) + geom_point(size = 0.5) + scale_colour_cont() + pca_axes
+p_pca_age <- ggplot(pca_scores, aes(PC1, PC2, colour = Age)) + geom_point(size = 0.5) + scale_colour_cont() + pca_axes +
+  labs(title = "PCA of 20 routine measurements, coloured by age")
 save_figure(p_pca_age, "fig_02_pca_age", width = 6.3, height = 4.5)
 p_pca_age
 ```
