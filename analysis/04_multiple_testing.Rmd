@@ -22,7 +22,7 @@ Part 3 tests one contrast across many features and corrects for multiple testing
 Building on the research question of Part 2 (HbA1c as outcome), we ask:
 
 > Which laboratory and examination features differ between adults with HbA1c in the
-> diabetes range and adults with a normal HbA1c, independently of age, sex and smoking?
+> diabetes range and adults with a normal HbA1c, after adjustment for age, sex and tobacco exposure (serum cotinine)?
 
 # Data and contrast
 
@@ -46,8 +46,18 @@ contrast_data <- adults %>% filter(!is.na(group), !is.na(LBXCOT))
 count(contrast_data, group)
 ```
 
-# Feature selection (label-independent)
+voorstel voor regel 45-46:
+contrast_data %>%
+  group_by(Group = group) %>%
+  summarise(n = n(),
+            `Mean age (years)` = round(mean(RIDAGEYR), 1),
+            `Men (%)` = round(100 * mean(RIAGENDR == "1"), 1),
+            `Median cotinine (ng/mL)` = signif(median(LBXCOT), 2)) %>%
+  knitr::kable(caption = "Size and covariates of the two groups")
+de tekst die eronder kan gezet worden: The diabetes-range group is older and contains more men than the normal group, which is why the model per feature adjusts for age and sex.
+uitleg: Op regel 150–151 schrijf je dat de diabetesgroep ouder is en meer mannen telt, en daarom corrigeert het model op regel 164 voor leeftijd en geslacht. Regel 46 toont nu alleen het aantal per groep, dus met de nieuwe tabel op die plek bewijs je de bewering van regel 150 met cijfers uit je data.
 
+# Feature selection (label-independent)
 Candidate features are all examination and laboratory measurements in the preprocessed
 data, plus the mean blood pressure and pulse made in Part 1b. Features are removed in two
 steps, and **neither step looks at the groups**:
@@ -62,6 +72,13 @@ steps, and **neither step looks at the groups**:
    (mostly panels measured in a subsample only), more than 50 % below the limit of
    detection (LOD), more than 90 % of participants sharing one value, or fewer than 10
    distinct values.
+   
+voorstel voor regel 67-69:
+   readings, replaced by their mean; total cholesterol and red cell folate measured in two
+   panels; urine albumin and urine creatinine, which are combined in the albumin/creatinine
+   ratio) and variables that are part of the research question: HbA1c and glucose define
+   the contrast (osmolality too, because NHANES calculates it from sodium, urea nitrogen and
+   glucose), body size is the topic of Part 2,
 
 ```{r candidates}
 mean_bp <- tibble(variable = c("mean_SBP", "mean_DBP", "mean_pulse"),
@@ -139,6 +156,13 @@ screening %>%
                caption = sprintf("%d candidate features, %d tested", nrow(screening), nrow(features)))
 ```
 
+voorstel voor regel 111-112: 
+                      "LBDRF7SI",   # red cell folate as sum of forms, also measured as total (LBDRFO)
+                      "URXUMA", "URXUCR")  # urine albumin and creatinine, combined in the ratio URDACT
+research_question <- c("LBXGH", "LBXSGL", "LBXGLU", "LBXIN", "LBXCOT", "LBXHCOT",
+                       "LBXSOSSI")  # osmolality, calculated from sodium, BUN and glucose
+uitleg:Op regel 287 interpreteer je een hogere osmolality, maar NHANES berekent osmolality uit natrium, ureum en glucose. In jullie data correleert hij 0,998 met die formule. Glucose hoort bij je contrast (regel 112 sluit LBXSGL daarom al uit), dus osmolality testen is deels circulair. Urine-albumine en urine-creatinine zitten al samen in URDACT, de ratio die je op regel 282 interpreteert. Ze apart testen is dezelfde info dubbel tellen, net zoals LBXSCH op regel 110.
+
 **`r nrow(features)` features are tested.**
 
 # Model per feature
@@ -153,6 +177,10 @@ adjusted for. Strongly skewed features (|skewness| > 1) are log-transformed firs
 feature is standardised, so the group coefficient is the **adjusted difference in standard
 deviations** and comparable across features.
 
+voorstel voor toe te voegen na deze alinea: 
+The model assumes residuals with a constant variance and no strong outliers. With about
+4 000 participants the t-tests are robust to non-normal residuals (central limit theorem), and
+the log transformation removes most of the skewness.
 ```{r test}
 test_feature <- function(v, data = contrast_data) {
   x <- data[[v]]
@@ -178,7 +206,7 @@ results <- map_dfr(features$variable, test_feature)
 With `r nrow(features)` tests at α = 0.05, about `r round(0.05 * nrow(features))` false
 positives would be expected by chance alone. The Benjamini–Hochberg (BH) procedure controls
 the **false discovery rate** (FDR) at 5 %: among the features called significant, at most
-5 % are expected to be false positives. A BH-adjusted p-value (q-value) is therefore a
+5 % are expected to be false positives on average. A BH-adjusted p-value (q-value) is therefore a
 statement about the list of hits, not the probability that one particular feature is a false
 positive.
 
@@ -259,6 +287,8 @@ results %>%
   knitr::kable()
 ```
 
+regel 286 voorstel:             `q (BH)` = formatC(q_bh, format = "e", digits = 1), `Difference + BMI` = round(estimate_bmi, 2)) %>%
+reden: Door `signif()` op regel 286 staan alle q-waarden in de tophits-tabel als 0, omdat ze extreem klein zijn (rond 1e-29 tot 1e-73). Een q-waarde van 0 bestaat niet, en met `formatC(..., format = "e")` toont de tabel de echte waarde in wetenschappelijke notatie.
 # Interpretation
 
 `r sum(results$significant)` of the `r nrow(results)` tested features differ between the two
@@ -268,6 +298,10 @@ differences become significant, so the size of the difference matters more than 
 
 The largest differences form recognisable patterns:
 
+voorstel regel 295-296: "groups at an FDR of 5 %: on average at most 5 % of this list, or about
+`r round(0.05 * sum(results$significant))` features, are expected to be false positives. We do
+not know which ones."
+reden voor voorstel: BH geeft een bovengrens voor het verwachte aandeel fout-positieven, geen exact aantal. Je past hier dus dezelfde formulering toe als in voorstel 6 op regel 208–209, zodat de interpretatie daarmee overeenkomt.
 - **Kidney damage:** the urine albumin/creatinine ratio is the strongest signal, an early
   sign of diabetic kidney disease.
 - **Diabetic lipid pattern:** higher triglycerides and lower HDL cholesterol. Total
@@ -275,6 +309,10 @@ The largest differences form recognisable patterns:
   than a protective effect.
 - **Effects of high blood glucose:** higher osmolality with lower sodium and chloride
   (glucose draws water into the blood), and lower magnesium (lost in the urine with glucose).
+  
+voorstel vervang door: "- **Effects of high blood glucose:** lower sodium and chloride (glucose draws water into
+  the blood and dilutes them), and lower magnesium (lost in the urine with glucose)." 
+  reden: Door voorstel 2 (regel 162–163) wordt osmolality niet meer getest, omdat NHANES die zelf uit glucose berekent. Daarom kan hij ook niet meer in de interpretatie staan.
 - **Inflammation and fatty liver:** higher white blood cell count, CRP, globulin, GGT, ALT
   and alkaline phosphatase, lower albumin.
 - **Red blood cells:** smaller red cells (lower MCV, MCH) with lower iron and higher RDW.
@@ -287,6 +325,10 @@ tests, keeps `r sum(results$q_by < 0.05)` features. Adding BMI to the model keep
 `r round(results$estimate[results$variable == "LBXHSCRP"], 2)` to
 `r round(results$estimate_bmi[results$variable == "LBXHSCRP"], 2)` SD: the higher
 inflammation in the diabetes-range group runs largely through body fat.
+
+voorstel regel 327: " CRP in the diabetes-range group is largely explained by its higher BMI. This is consistent
+with inflammation driven by body fat, but the cross-sectional data cannot show that."
+reden: Met "runs largely through body fat" op regel 327 zeg je dat lichaamsvet de ontsteking veroorzaakt. Dat kun je met cross-sectionele data niet aantonen, en op regel 329 schrijf je zelf ook "associations, not causes". De nieuwe zin beschrijft alleen wat je echt ziet: het CRP-verschil daalt van 0,49 naar 0,13 SD wanneer je BMI aan het model toevoegt.
 
 **Limitations.** The data are cross-sectional, so these are associations, not causes. There
 is no diabetes medication data: well-treated diabetics can have a normal HbA1c, which pulls
