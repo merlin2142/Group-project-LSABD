@@ -24,25 +24,18 @@ dim(nhanes_clean)
 ```
 
 # Research question
-
-Is waist circumference associated with HbA1c levels in adults after adjusting for age, BMI, race/ethnicity, serum cotinine levels and educational attainment, and does this association differ between men and women?
-
-voorstel: 
-"**Primary research question**
+**Primary research question**
 
 Is waist circumference associated with HbA1c levels in adults after adjusting for age, sex, BMI, race/ethnicity, serum cotinine levels and educational attainment?
 
 **Secondary research question**
 
-Does the adjusted association between waist circumference and HbA1c differ between men and women?"
+Does the adjusted association between waist circumference and HbA1c differ between men and women?
 
 ## Explanation
-Waist circumference and BMI are both anthropometric measures related to body composition. However, waist circumference provides additional information about abdominal adiposity. This analysis aims to investigate whether waist circumference is associated with HbA1c independently of BMI and other potential confounding variables. Furthermore, an interaction between waist circumference and sex will be examined to determine whether this association differs between men and women.
+Waist circumference and BMI are both anthropometric measures related to body composition. However, waist circumference provides an indication of abdominal adiposity, whereas BMI does not distinguish between different patterns of body fat distribution.
 
-voorstel: 
-"Waist circumference and BMI are both anthropometric measures related to body composition. However, waist circumference provides an indication of abdominal adiposity, whereas BMI does not distinguish between different patterns of body fat distribution.
-
-This analysis aims to investigate whether waist circumference is associated with HbA1c after accounting for BMI and other selected covariates. Furthermore, an interaction between waist circumference and sex will be examined to determine whether this association differs between men and women."
+This analysis aims to investigate whether waist circumference is associated with HbA1c after accounting for BMI and other selected covariates. Furthermore, an interaction between waist circumference and sex will be examined to determine whether this association differs between men and women.
 
 ## Hypotheses
 
@@ -68,14 +61,11 @@ The following variables were selected to investigate the association between wai
 | Educational attainment | DMDEDUC2 | Ordinal categorical | Covariate |
 | Sex | RIAGENDR | Binary categorical | Covariate and effect modifier |
 
-Age, BMI, race/ethnicity, serum cotinine and educational attainment were selected as potential confounding variables. Sex was included both as a covariate and as a potential effect modifier. Serum cotinine was used as a biomarker of recent nicotine exposure rather than a direct measure of smoking status.
-
-voorstel: 
-"Age, BMI, race/ethnicity, serum cotinine and educational attainment were selected as potential confounding variables because they may be associated with body composition and glucose metabolism.
+Age, BMI, race/ethnicity, serum cotinine and educational attainment were selected as potential confounding variables because they may be associated with body composition and glucose metabolism.
 
 BMI was included to account for overall body size relative to height. Serum cotinine was used as a biomarker of recent nicotine exposure rather than a direct measure of smoking status. Educational attainment was included as an indicator of socioeconomic circumstances.
 
-Sex was included both as a covariate and as a potential effect modifier because body fat distribution and glucose metabolism may differ between men and women."
+Sex was included both as a covariate and as a potential effect modifier because body fat distribution and glucose metabolism may differ between men and women.
 
 ```{r}
 selected_vars <- c(
@@ -308,7 +298,7 @@ ggplot(analysis_data,
   geom_smooth(method = "lm", se = FALSE) +
   scale_colour_sex() +
   labs(
-    title = "Unadjusted association between wais circumference and HbA1c",
+    title = "Unadjusted association between waist circumference and HbA1c",
     x = "Waist circumference (cm)",
     y = "HbA1c (%)",
     color = "Sex")
@@ -579,13 +569,11 @@ p_effects
 In both men and women, a larger waist circumference was associated with a higher HbA1c, with similar estimated slopes (`r round(10 * b3["BMXWAIST"], 3)` and `r round(10 * slope_women, 3)` percentage points per 10 cm, respectively). The interaction test provided no statistical evidence that the slopes differed between men and women (p = `r signif(p_interaction, 2)`).
 
 # Conclusion
-Waist circumference was positively associated with HbA1c levels in adults, both before and after adjustment for age, BMI, race/ethnicity, serum cotinine, educational attainment and sex. In the fully adjusted model, a 10 cm greater waist circumference was associated with an estimated increase of 0.202 percentage points in HbA1c (p = 0.000742). The interaction between waist circumference and sex was not statistically significant (p = 0.833). Therefore, there was no evidence that the association differed between men and women.The sensitivity analysis showed that the association remained positive after removing BMI, although its magnitude decreased.
-
-voorstel: "Waist circumference was positively associated with HbA1c levels in adults, both before and after adjustment for age, BMI, race/ethnicity, serum cotinine, educational attainment and sex. In the fully adjusted model, a 10 cm greater waist circumference was associated with an estimated 0.202 percentage point higher HbA1c (95% CI: 0.100–0.304, p < 0.001). Therefore, the primary null hypothesis was rejected.
+Waist circumference was positively associated with HbA1c levels in adults, both before and after adjustment for age, BMI, race/ethnicity, serum cotinine, educational attainment and sex. In the fully adjusted model, a 10 cm greater waist circumference was associated with an estimated 0.202 percentage point higher HbA1c (95% CI: 0.100–0.304, p < 0.001). Therefore, the primary null hypothesis was rejected.
 
 The interaction between waist circumference and sex was not statistically significant (p = 0.833). Therefore, the secondary null hypothesis could not be rejected.
 
-The sensitivity analysis showed that the association remained positive after removing BMI, although its magnitude decreased."
+The sensitivity analysis showed that the association remained positive after removing BMI, although its magnitude decreased.
 
 ## Limitations
 
