@@ -315,7 +315,7 @@ The unadjusted association between waist circumference and HbA1c was visualised 
 ```{r}
 p_scatter <- ggplot(analysis_data,
        aes(x = BMXWAIST, y = LBXGH, color = RIAGENDR)) +
-  geom_point(alpha = 0.15) +
+  geom_point(size = 0.7) +
   geom_smooth(method = "lm", se = FALSE) +
   scale_colour_sex() +
   labs(
@@ -457,13 +457,13 @@ diagnostics <- tibble(fitted   = fitted(model3),
 
 # Residuals versus fitted values
 p_residuals <- ggplot(diagnostics, aes(fitted, residual)) +
-  geom_point(colour = lsabd$teal, alpha = 0.2) +
+  geom_point(colour = lsabd$teal, size = 0.7) +
   geom_hline(yintercept = 0, linetype = "dashed", colour = lsabd$amber) +
   labs(title = "Residuals vs fitted", x = "Fitted values", y = "Residuals")
 
 # Normal Q-Q plot
 p_qq <- ggplot(diagnostics, aes(sample = residual)) +
-  stat_qq(colour = lsabd$teal, alpha = 0.2) +
+  stat_qq(colour = lsabd$teal, size = 0.7) +
   stat_qq_line(colour = lsabd$amber) +
   labs(title = "Normal Q-Q plot", x = "Theoretical quantiles", y = "Sample quantiles")
 

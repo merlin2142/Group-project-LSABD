@@ -241,7 +241,7 @@ volcano <- results %>%
 p_volcano <- ggplot(volcano, aes(estimate, -log10(p.value), colour = direction)) +
   geom_vline(xintercept = 0, colour = lsabd$muted) +
   geom_hline(yintercept = -log10(p_cut), linetype = "dashed", colour = lsabd$muted) +
-  geom_point(size = 1.8, alpha = 0.85) +
+  geom_point(size = 1.8) +
   geom_text_repel(data = slice_max(filter(volcano, significant), abs(estimate) * -log10(p.value), n = 15),
                   aes(label = name), size = 2.6, max.overlaps = 30, show.legend = FALSE, seed = 1,
                   family = lsabd$font) +

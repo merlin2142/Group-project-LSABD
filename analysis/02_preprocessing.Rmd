@@ -393,18 +393,24 @@ round(variance[1:5], 1)
 
 ```{r}
 pca_scores <- as_tibble(pca$x[, 1:2]) %>% mutate(
-  Sex = adults$RIAGENDR[keep],
+  Sex = factor(adults$RIAGENDR[keep], c("1", "2"), c("Male", "Female")),
   Age = adults$RIDAGEYR[keep],
-  Exam_period = adults$RIDEXMON[keep],
-  Session = adults$PHDSESNZ[keep])
-p_pca_factors <- pca_scores %>% pivot_longer(c(Sex, Exam_period, Session), names_to = "Factor", values_to = "Group", values_transform = list(Group = as.character)) %>%
-  ggplot(aes(PC1, PC2, colour = Group)) + geom_point(alpha = 0.35, size = 0.7) +
-  facet_wrap(~Factor) + scale_colour_cat() +
-  labs(x = paste0("PC1 (", round(variance[1], 1), "%)"), y = paste0("PC2 (", round(variance[2], 1), "%)"))
+  `Exam period` = factor(adults$RIDEXMON[keep], c("1", "2"), c("Nov-Apr", "May-Oct")),
+  Session = factor(adults$PHDSESNZ[keep], c("0", "1", "2"), c("Morning", "Afternoon", "Evening")))
+pca_axes <- labs(x = paste0("PC1 (", round(variance[1], 1), "%)"), y = paste0("PC2 (", round(variance[2], 1), "%)"))
+
+# One panel per factor, each with its own legend
+pca_plot_by <- function(group) {
+  ggplot(pca_scores, aes(PC1, PC2, colour = .data[[group]])) +
+    geom_point(size = 0.5) + scale_colour_cat() + pca_axes +
+    labs(title = group, colour = NULL) +
+    guides(colour = guide_legend(override.aes = list(size = 2)))
+}
+p_pca_factors <- patchwork::wrap_plots(lapply(c("Sex", "Exam period", "Session"), pca_plot_by))
 save_figure(p_pca_factors, "fig_02_pca_factors", width = 9, height = 4)
 p_pca_factors
 
-p_pca_age <- ggplot(pca_scores, aes(PC1, PC2, colour = Age)) + geom_point(alpha = 0.4) + scale_colour_cont()  + labs(x = paste0("PC1 (", round(variance[1], 1), "%)"),y = paste0("PC2 (", round(variance[2], 1), "%)"))
+p_pca_age <- ggplot(pca_scores, aes(PC1, PC2, colour = Age)) + geom_point(size = 0.5) + scale_colour_cont() + pca_axes
 save_figure(p_pca_age, "fig_02_pca_age", width = 6.3, height = 4.5)
 p_pca_age
 ```
