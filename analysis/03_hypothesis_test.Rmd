@@ -127,6 +127,23 @@ tibble(
   complete_pct = round(mean(complete) * 100, 2))
 ```
 
+```{r}
+cohort <- tibble(
+  step = c("All participants", "Adults 20+, examined, not pregnant", "Complete cases"),
+  n    = c(nrow(nhanes_clean), nrow(study_population), sum(complete))) %>%
+  mutate(step = fct_rev(fct_inorder(step)))
+
+p_cohort <- ggplot(cohort, aes(n, step)) +
+  geom_col(fill = lsabd$teal, width = 0.6) +
+  geom_text(aes(label = scales::comma(n)), hjust = 1.2,
+            colour = lsabd$bg, family = lsabd$font) +
+  scale_x_continuous(breaks = c(0, 5000, 10000), labels = scales::comma,
+                     expand = expansion(mult = c(0, 0.02))) +
+  labs(title = "Selection of the study population", x = "Participants", y = NULL)
+save_figure(p_cohort, "fig_03_cohort", width = 6.3, height = 2.5)
+p_cohort
+```
+
 **Interpretation**
 All eight selected variables were available in the preprocessed dataset and had the expected variable types. After applying the eligibility criteria, 6,023 participants remained in the study population. Serum cotinine showed the highest proportion of missing values (8.93%), followed by waist circumference (4.93%) and HbA1c (4.86%). No missing values were observed for age, sex or race/ethnicity. A total of 5,219 participants (86.65%) had complete data for all selected variables. The available sample size supports the feasibility of the proposed multivariable analysis, although the statistical power for detecting an interaction remains uncertain.
 
@@ -223,12 +240,14 @@ The distribution of serum cotinine was examined to assess whether a transformati
 ```{r}
 summary(analysis_data$LBXCOT)
 
-ggplot(analysis_data, aes(x = LBXCOT)) +
+p_cotinine <- ggplot(analysis_data, aes(x = LBXCOT)) +
   geom_histogram(bins = 50, fill = lsabd$teal, color = lsabd$bg) +
   labs(
     title = "Distribution of serum cotinine",
     x = "Serum cotinine (ng/mL)",
     y = "Count")
+save_figure(p_cotinine, "fig_03_cotinine", width = 6.3, height = 4)
+p_cotinine
 ```
 
 Since NHANES uses a complex sampling design, the available survey design variables were identified before fitting the statistical models.
@@ -253,12 +272,14 @@ sum(!is.finite(analysis_data$log_cotinine))
 # Percentage of cotinine measurements below the LOD
 mean(analysis_data$LBDCOTLC == 1, na.rm = TRUE) * 100
 
-ggplot(analysis_data, aes(x = log_cotinine)) +
+p_log_cotinine <- ggplot(analysis_data, aes(x = log_cotinine)) +
   geom_histogram(bins = 50, fill = lsabd$teal, color = lsabd$bg) +
   labs(
     title = "Distribution of log-transformed serum cotinine",
     x = "Log serum cotinine",
     y = "Count")
+save_figure(p_log_cotinine, "fig_03_log_cotinine", width = 6.3, height = 4)
+p_log_cotinine
 ```
 
 **Interpretation**
@@ -292,7 +313,7 @@ analysis_data %>%
 The unadjusted association between waist circumference and HbA1c was visualised separately for men and women.
 
 ```{r}
-ggplot(analysis_data,
+p_scatter <- ggplot(analysis_data,
        aes(x = BMXWAIST, y = LBXGH, color = RIAGENDR)) +
   geom_point(alpha = 0.15) +
   geom_smooth(method = "lm", se = FALSE) +
@@ -302,6 +323,8 @@ ggplot(analysis_data,
     x = "Waist circumference (cm)",
     y = "HbA1c (%)",
     color = "Sex")
+save_figure(p_scatter, "fig_03_waist_hba1c", width = 6.3, height = 4.5)
+p_scatter
 ```
 
 **Interpretation**
@@ -444,7 +467,9 @@ p_qq <- ggplot(diagnostics, aes(sample = residual)) +
   stat_qq_line(colour = lsabd$amber) +
   labs(title = "Normal Q-Q plot", x = "Theoretical quantiles", y = "Sample quantiles")
 
-patchwork::wrap_plots(p_residuals, p_qq)
+p_diagnostics <- patchwork::wrap_plots(p_residuals, p_qq)
+save_figure(p_diagnostics, "fig_03_diagnostics", width = 6.3, height = 3.5)
+p_diagnostics
 ```
 
 The residuals versus fitted values plot showed non-constant variance, indicating heteroscedasticity. The Q-Q plot revealed a clear deviation from normality, particularly in the upper tail of the distribution. The linear regression approach was retained because survey-weighted regression provides design-based robust standard errors and allows a direct interpretation of HbA1c in percentage points.

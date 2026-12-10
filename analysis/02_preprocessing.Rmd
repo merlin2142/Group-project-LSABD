@@ -347,9 +347,11 @@ tibble(dataset = c("Raw", "Preprocessed"),
 Overall missingness percentages have different denominators after column selection and should not be interpreted as a direct measure of improvement.
 
 ```{r}
-recoding_summary %>% slice_max(n_recoded, n = 10) %>%
+p_recoding <- recoding_summary %>% slice_max(n_recoded, n = 10) %>%
   ggplot(aes(reorder(variable, n_recoded), n_recoded)) + geom_col(fill = lsabd$teal) + coord_flip() +
   labs(x = NULL, y = "Values recoded to NA", title = "Effect of special-code recoding")
+save_figure(p_recoding, "fig_02_recoding", width = 6.3, height = 4)
+p_recoding
 ```
 Special-code recoding improved data quality by preventing invalid response codes from being interpreted as valid numerical observations.
 
@@ -395,11 +397,16 @@ pca_scores <- as_tibble(pca$x[, 1:2]) %>% mutate(
   Age = adults$RIDAGEYR[keep],
   Exam_period = adults$RIDEXMON[keep],
   Session = adults$PHDSESNZ[keep])
-pca_scores %>% pivot_longer(c(Sex, Exam_period, Session), names_to = "Factor", values_to = "Group", values_transform = list(Group = as.character)) %>%
+p_pca_factors <- pca_scores %>% pivot_longer(c(Sex, Exam_period, Session), names_to = "Factor", values_to = "Group", values_transform = list(Group = as.character)) %>%
   ggplot(aes(PC1, PC2, colour = Group)) + geom_point(alpha = 0.35, size = 0.7) +
   facet_wrap(~Factor) + scale_colour_cat() +
   labs(x = paste0("PC1 (", round(variance[1], 1), "%)"), y = paste0("PC2 (", round(variance[2], 1), "%)"))
-ggplot(pca_scores, aes(PC1, PC2, colour = Age)) + geom_point(alpha = 0.4) + scale_colour_cont()  + labs(x = paste0("PC1 (", round(variance[1], 1), "%)"),y = paste0("PC2 (", round(variance[2], 1), "%)"))
+save_figure(p_pca_factors, "fig_02_pca_factors", width = 9, height = 4)
+p_pca_factors
+
+p_pca_age <- ggplot(pca_scores, aes(PC1, PC2, colour = Age)) + geom_point(alpha = 0.4) + scale_colour_cont()  + labs(x = paste0("PC1 (", round(variance[1], 1), "%)"),y = paste0("PC2 (", round(variance[2], 1), "%)"))
+save_figure(p_pca_age, "fig_02_pca_age", width = 6.3, height = 4.5)
+p_pca_age
 ```
 
 ```{r}
