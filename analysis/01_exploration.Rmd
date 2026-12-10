@@ -601,11 +601,20 @@ correlation_long <- as_tibble(
 ```
 
 ```{r}
+# Readable names for the axes
+correlation_labels <- c(
+  RIDAGEYR = "Age", BMXWT = "Weight", BMXHT = "Height", BMXBMI = "BMI",
+  BMXWAIST = "Waist", BPXOSY1 = "Systolic BP 1", BPXOSY2 = "Systolic BP 2",
+  BPXOSY3 = "Systolic BP 3", LBXGH = "HbA1c", LBXSGL = "Glucose",
+  LBXTC = "Total cholesterol", LBXSTR = "Triglycerides", LBXHSCRP = "CRP")
+
 p_correlation <- ggplot(correlation_long,
        aes(x = variable1, y = variable2,
            fill = correlation)) +
   geom_tile() +
   scale_fill_div() +
+  scale_x_discrete(labels = correlation_labels) +
+  scale_y_discrete(labels = correlation_labels) +
   labs(
     title = "Spearman correlation between clinical variables",
     x = NULL,
