@@ -19,15 +19,14 @@ knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
                       fig.width = 9, fig.height = 5, dpi = 150)
 ```
 ```{r load}
-nhanes_raw <- load_raw_data()
+nhanes <- load_raw_data()
 codebook   <- load_codebook()
 ```
 
 ### Creating a working dataset
-The exploratory analysis confirmed that all 11,933 participants were uniquely represented in the dataset. Therefore, no observations needed to be removed due to identification or duplication problems. A separate working dataset was created to preserve the original dataset and allow comparisons before and after preprocessing.
+A separate working dataset was created to preserve the original data and allow comparisons before and after preprocessing.
 
 ```{r}
-nhanes <- nhanes_raw
 nhanes_clean <- nhanes
 ```
 
@@ -103,7 +102,7 @@ sum(recoding_summary$n_recoded)
 A total of 796 numerical values across 38 variables were recoded as NA according to the specified recoding rules. No participants or variables were removed during this step.
 
 ### Handling meaningful special codes
-Some infant-feeding variables contain special numerical codes that represent meaningful response categories rather than exact ages. Unlike codes for "Refused" or "Don't know", these values should not automatically be recoded as NA.
+Some infant-feeding variables contain special numerical codes that represent meaningful response categories rather than exact ages. The interpretation of these codes depends on the specific variable. Unlike codes for "Refused" or "Don't know", these values should not automatically be recoded as NA.
 
 ```{r}
 infant_vars <- c(
@@ -116,8 +115,7 @@ colSums(nhanes_clean[infant_vars] == 666666,
 ```
 
 **Interpretation**
-A total of 21 occurrences of the special code 666666 were identified across five infant-feeding variables.
-These codes were retained to preserve the original information. The infant-feeding variables require additional variable-specific preprocessing before they can be used as quantitative features.
+A total of 21 occurrences of the special code 666666 were identified across five infant-feeding variables. These codes were retained to preserve the original information. However, they do not represent actual ages and should not be treated as quantitative measurements. Additional variable-specific preprocessing is required if these variables are selected for subsequent analyses.
 
 Source: [NHANES Diet Behavior & Nutrition codebook](https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/DBQ_L.htm)
 
@@ -165,14 +163,10 @@ dim(nhanes_clean)
 ```
 
 *interpretation*
-- One completely missing variable (BMIHEAD) was removed.
-- Of the 51 variables with only one unique non-missing value, only SDDSRVYR contained no missing values and was therefore removed.
-- The remaining 50 variables were retained because their missingness patterns or comment codes may contain relevant information. Their suitability as analysis features will be evaluated separately.
-
-The dataset now contains 11,933 participants and 484 variables.
+After recoding special response codes, 51 variables with only one unique non-missing value were identified. Only SDDSRVYR was fully constant, with no missing values. This variable identifies the survey cycle and was removed because all participants belong to the same NHANES cycle. The remaining 50 variables were retained because their missingness patterns may contain information about participant eligibility, questionnaire responses or measurement quality. However, these variables are generally unsuitable as ordinary quantitative analysis features and will be evaluated during analysis-specific feature selection.
 
 ### Handling redundant variables
-The exploratory analysis identified laboratory measurements expressed in different units. To avoid retaining redundant information, only one representation of each measurement was retained. The candidate variable pairs were evaluated based on their correlation and availability of observed values. The representation with fewer missing values was preferred.
+The exploratory analysis identified laboratory measurements expressed in different units. Candidate variable pairs were identified using the variable descriptions and measurement units in the NHANES codebook. To avoid retaining redundant information, only one representation of each measurement was retained. The candidate pairs were evaluated based on their correlation and availability of observed values. The representation with fewer missing values was preferred.
 
 ```{r}
 unit_pairs <- tibble(
@@ -189,7 +183,7 @@ nhanes_clean <- nhanes_clean %>% select(-all_of(unit_pairs$remove))
 dim(nhanes_clean)
 ```
 
-All 44 candidate pairs passed the correlation and availability checks in the supplied CSV. Total bilirubin was retained in mg/dL because this representation contains 132 additional observations. The original dataset and the pair list retain the provenance of removed columns. 
+All 44 candidate variable pairs showed Pearson correlations above 0.9. No available observations would be lost by removing the redundant representations. For total bilirubin, the mg/dL representation was retained because it contained 132 additional observed values compared with the µmol/L representation. A total of 44 redundant variables were removed, reducing the dataset to 440 variables while retaining all 11,933 participants. The original dataset and the variable pair list were preserved to document these preprocessing decisions.
 
 ### Handling survey design variables
 Participant identifiers (SEQN), strata (SDMVSTRA), primary sampling units (SDMVPSU) and survey weights were retained to preserve the NHANES study design. These variables will not be used as ordinary analysis features. Appropriate survey weights will be selected depending on the variables and study population included in each analysis. Unweighted analyses describe the observed sample, whereas population-level inference requires appropriate survey methods.
@@ -244,6 +238,7 @@ length(ordinal_vars)
 - Continuous and discrete quantitative variables were retained in their numerical format.
 - Laboratory comment codes and examination quality indicators were retained to preserve information about measurement quality and availability.
 - Participant identifiers and survey design variables were retained in their original format.
+- Numerically stored metadata and comment codes should not automatically be treated as quantitative analysis features.
 
 **Verification**
 
@@ -259,10 +254,12 @@ sum(is.na(nhanes_clean)) - missing_before_conversion
 ```
 
 **Interpretation**
-- 47 nominal variables were converted into factors.
+- A selection of 47 nominal variables was converted into factors.
 - Seven ordinal variables were converted into ordered factors.
 - Quantitative variables, quality indicators and survey design variables were retained in their original format.
 - No additional missing values were introduced during factor conversion.
+
+Additional variable-specific encoding may be required depending on the statistical methods used in subsequent analyses.
 
 ### Handling repeated measurements
 The exploratory analysis revealed strong correlations between repeated blood pressure measurements. Mean systolic blood pressure, mean diastolic blood pressure and mean pulse rate were calculated using the available measurements to reduce the influence of random measurement variability.
@@ -307,7 +304,7 @@ Laboratory measurements below the LOD were retained as provided by NHANES, toget
 No participants or variables were removed, and no additional value substitution was performed during this step.
 
 ### Handling outliers
-The exploratory analysis identified several potential outliers using the IQR method. However, extreme values do not necessarily represent measurement errors and may reflect relevant biological or clinical variation. Therefore, additional plausibility checks were performed on selected clinical measurements before deciding how to handle these observations.
+The exploratory analysis identified several potential outliers using the IQR method. However, extreme values do not necessarily represent measurement errors and may reflect relevant biological or clinical variation. An additional plausibility check was performed on the calculated mean blood pressure values.
 
 ```{r}
 # Check for physiologically inconsistent blood pressure values
@@ -315,7 +312,7 @@ sum(nhanes_clean$mean_DBP > nhanes_clean$mean_SBP,
     na.rm = TRUE)
 ```
 
-- No physiologically inconsistent mean blood pressure values were identified.
+- No mean diastolic blood pressure values exceeding mean systolic blood pressure were identified.
 - Potential outliers identified during exploration were retained because extreme values may represent genuine biological or clinical variation.
 - No automatic outlier removal or winsorization was performed.
 - Influential observations will be evaluated within the context of subsequent analyses.
@@ -324,15 +321,21 @@ sum(nhanes_clean$mean_DBP > nhanes_clean$mean_SBP,
 The exploratory analysis showed that missingness was strongly associated with examination status, age and the NHANES study design. No general imputation was performed, as many missing values reflect measurements that were not performed or were not applicable to certain participants. No additional participants or variables were excluded based on missingness at this stage. Missing data will be handled separately for each subsequent analysis, depending on the selected variables, study population and analytical method.
 
 ### Transformations and scaling
-The exploratory analysis identified right-skewed distributions and differences in measurement scales. No general transformation or scaling was applied, as the need for these procedures depends on the selected variables and analytical methods. Transformations and scaling will be performed separately when required by subsequent analyses. For machine learning, preprocessing parameters will be estimated using the training data only to prevent data leakage.
+The exploratory analysis identified right-skewed distributions and differences in measurement scales. No general transformation or scaling was applied to the working dataset, as the need for these procedures depends on the selected variables and analytical methods. Transformations and scaling will be performed separately when required, including for the exploratory PCA. For machine learning, preprocessing parameters will be estimated using the training data only to prevent data leakage.
 
 ### Summary of preprocessing decisions 
+General preprocessing addressed the data quality issues identified during exploration while preserving relevant biological and clinical information.
 
-The preprocessing steps were based on the findings of the exploratory analysis. The aim was to improve data quality while preserving relevant biological and clinical information.General data quality issues were addressed, whereas analysis-specific preprocessing decisions were postponed until Parts 2, 3 and 4. After preprocessing, the dataset contains 11,933 participants and 443 variables, compared with 11,933 participants and 486 variables in the original dataset. The original dataset remains unchanged, and no participants were excluded during general preprocessing.
+- Original dataset: 11,933 participants and 486 variables.
+- Preprocessed dataset: 11,933 participants and 443 variables.
+- No participants were excluded.
+- The original dataset remains unchanged.
+
+Additional preprocessing will be performed separately for each subsequent analysis.
 
 ## Quality control after preprocessing
 ### Data integrity and before/after comparison
-
+Data integrity was checked after preprocessing to confirm that all original participants were retained in the same order and that participant identifiers remained complete and unique.
 ```{r}
 stopifnot(identical(nhanes$SEQN, nhanes_clean$SEQN),
           !anyNA(nhanes_clean$SEQN),
@@ -353,10 +356,10 @@ p_recoding <- recoding_summary %>% slice_max(n_recoded, n = 10) %>%
 save_figure(p_recoding, "fig_02_recoding", width = 6.3, height = 4)
 p_recoding
 ```
-Special-code recoding improved data quality by preventing invalid response codes from being interpreted as valid numerical observations.
+The barplot shows the variables most affected by special-code recoding. Recoding invalid response codes as NA prevents these codes from being incorrectly interpreted as valid numerical observations in subsequent analyses.
 
 ### Biological and technical patterns: PCA
-PCA was performed on a selection of routine clinical measurements in examined adults to explore potential biological and technical patterns. Only participants with complete data for the selected variables were included. Selected right-skewed laboratory variables were log-transformed before standardisation to reduce the influence of extreme values. The variables were standardised because they were measured on different scales. This exploratory analysis did not modify the general preprocessed dataset.
+PCA was performed on a selection of 20 routine clinical measurements in examined adults to explore potential biological and technical patterns. A selected panel was used because the full dataset contains heterogeneous variable types and substantial design-related missingness. Only participants with complete data for the selected variables were included. Selected right-skewed laboratory variables were log-transformed before standardisation. All variables were standardised because they were measured on different scales. This exploratory analysis did not modify the general preprocessed dataset.
 
 ```{r}
 pca_panel <- c(
@@ -392,11 +395,10 @@ round(variance[1:5], 1)
 ```
 
 ```{r}
-pca_scores <- as_tibble(pca$x[, 1:2]) %>% mutate(
-  Sex = factor(adults$RIAGENDR[keep], c("1", "2"), c("Male", "Female")),
-  Age = adults$RIDAGEYR[keep],
-  `Exam period` = factor(adults$RIDEXMON[keep], c("1", "2"), c("Nov-Apr", "May-Oct")),
-  Session = factor(adults$PHDSESNZ[keep], c("0", "1", "2"), c("Morning", "Afternoon", "Evening")))
+pca_scores <- as_tibble(pca$x[, 1:2]) %>%
+  mutate(Sex = factor(adults$RIAGENDR[keep],levels = c("1", "2"),labels = c("Male", "Female")),Age = adults$RIDAGEYR[keep],
+         `Exam period` = factor( adults$RIDEXMON[keep],levels = c("1", "2"),labels = c("Nov-Apr", "May-Oct")),
+         Session = factor(adults$PHDSESNZ[keep], levels = c("0", "1"), labels = c("Morning", "Afternoon/evening")))
 pca_axes <- labs(x = paste0("PC1 (", round(variance[1], 1), "%)"), y = paste0("PC2 (", round(variance[2], 1), "%)"))
 
 # One panel per factor, each with its own legend
@@ -427,10 +429,10 @@ sort(abs(pca$rotation[, 2]), decreasing = TRUE)[1:5]
 - Of the 6,064 eligible adults, 5,185 (85.5%) were included in the PCA based on complete data for the selected variables.
 - PC1 and PC2 explained 15.8% and 13.6% of the total variance, respectively (29.4% combined).
 - PC1 was mainly associated with metabolic and inflammatory measurements, whereas PC2 was mainly associated with haematological, anthropometric and liver-related measurements.
-- Differences in PCA scores between males and females were observed, particularly along PC2, suggesting that biological differences contribute to the observed variation.
-- Examination session may also be associated with fasting status, as morning participants were asked to fast. Therefore, potential session-related differences may reflect both biological and examination-related factors.
+- Partial separation between males and females was observed, particularly along PC2, suggesting that biological differences contribute to the observed variation.
+- No clear clustering according to examination period or examination session was observed in the first two principal components. Examination session may also reflect differences in fasting status.
 
-Overall, the PCA suggested the presence of biological patterns without clear evidence of clustering according to examination period or examination session in the first two principal components. Therefore, no additional correction for these factors was applied during general preprocessing. However, technical effects cannot be excluded, as the first two principal components explain only part of the total variance.
+Overall, the PCA suggested the presence of biological patterns without clear evidence of examination-related clustering. No additional correction for these factors was applied during general preprocessing. However, technical effects cannot be excluded because the PCA was based on a selected panel of measurements and the first two principal components explained only part of the total variance.
 
 ## Summary and suitability for further analysis
 The preprocessed dataset retains all participants and preserves the original clinical measurement scales. General data quality issues were addressed, resulting in a dataset suitable as a starting point for subsequent analyses. Additional participant selection, feature selection, missing data handling, transformations and survey-weight selection will be performed when required in Parts 2, 3 and 4.
