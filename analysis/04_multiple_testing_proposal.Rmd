@@ -1,0 +1,436 @@
+---
+title: "LSABD group project – Part 3: multiple testing study"
+author: "Group PG 5"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    code_folding: show
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = TRUE)
+
+source(here::here("R", "utils.R"))
+library(ggrepel)
+
+nhanes_clean <- load_preprocessed()
+codebook <- load_codebook()
+```
+
+
+# Research question
+Which laboratory and examination features differ between adults with HbA1c in the diabetes range and adults with normal HbA1c, after adjusting for age, sex and serum cotinine levels?
+
+## Explanation
+Part 2 investigated the association between waist circumference and HbA1c levels. Part 3 extends this analysis by investigating whether elevated HbA1c is associated with differences in a broader range of clinical measurements. HbA1c is an indicator of long-term glycaemic control. Differences in clinical measurements between individuals with normal and elevated HbA1c may provide insight into the broader metabolic and physiological characteristics associated with impaired glycaemic control. Similar to differential expression analysis, multiple features will be tested for differences between two groups. However, instead of gene expression levels, clinical measurements will be analysed. A separate linear regression model will be fitted for each selected feature, followed by multiple testing correction.
+
+## Hypotheses
+For each selected clinical feature:
+
+- H0: There is no difference between the normal and diabetes-range HbA1c groups after adjusting for age, sex and serum cotinine.
+- H1: There is a difference between the normal and diabetes-range HbA1c groups after adjusting for age, sex and serum cotinine.
+
+# Variable selection
+## Group definition and covariates
+| Variable | NHANES code | Variable type | Role |
+|---|---|---|---|
+| HbA1c (%) | LBXGH | Continuous | Defines the contrast |
+| HbA1c group | Derived from LBXGH | Binary categorical | Main explanatory variable |
+| Age (years) | RIDAGEYR | Continuous | Covariate |
+| Sex | RIAGENDR | Binary categorical | Covariate |
+| Serum cotinine (ng/mL) | LBXCOT | Continuous | Covariate |
+| BMI (kg/m²) | BMXBMI | Continuous | Additional covariate in sensitivity analysis |
+
+Age and sex were selected as potential confounding variables because they may be associated with both HbA1c levels and several clinical measurements. Serum cotinine was included as a biomarker of recent nicotine exposure. BMI will be included in an additional sensitivity analysis to investigate whether the observed associations change after accounting for overall body size.
+
+## Outcome variables
+Unlike Part 2, which focused on a single outcome variable (HbA1c), Part 3 investigates multiple outcome variables.
+
+Laboratory and examination measurements were considered as candidate features. These include measurements related to:
+- Hematology
+- Lipid metabolism
+- Inflammation
+- Liver and kidney function
+- Vitamins and minerals
+- Cardiovascular parameters
+
+The final outcome variables will be selected based on biological relevance and data quality, independently of HbA1c group membership.
+
+```{r selected-vars}
+selected_vars <- c("LBXGH", "RIDAGEYR", "RIAGENDR","LBXCOT", "BMXBMI")
+
+# Check whether the required variables are available
+all(selected_vars %in% names(nhanes_clean))
+
+# Inspect the variable types
+str(nhanes_clean[selected_vars])
+```
+
+# Study population and feasibility
+
+## Study population
+The eligibility criteria are the same as in Part 2: examined adults aged at least 20 years, excluding confirmed pregnancy. Missing or unconfirmed pregnancy status is retained. The analysis sample differs from Part 2 because the outcome and covariate requirements differ.
+
+## Definition of the contrast
+The contrast uses normal HbA1c (< 5.7%) and diabetes-range HbA1c (≥ 6.5%). Intermediate values are excluded; these thresholds do not establish a clinical diagnosis.
+
+```{r population}
+adults <- study_population(nhanes_clean)
+
+adults <- adults %>%mutate(group = case_when(LBXGH < 5.7 ~ "Normal",LBXGH >= 6.5 ~ "Diabetes range"),group = factor(group, levels = c("Normal", "Diabetes range")))
+
+```
+
+## Feasibility
+Missingness is inspected before selecting the contrast sample. BMI is not required for the main analysis.
+
+```{r feasibility}
+tibble(variable = selected_vars,
+       missing = colSums(is.na(adults[selected_vars])),
+       pct_missing = round(100 * colMeans(is.na(adults[selected_vars])), 2)) %>%
+  knitr::kable()
+
+contrast_data <- adults %>%
+  filter(!is.na(group), !is.na(LBXCOT), !is.na(RIDAGEYR), !is.na(RIAGENDR))
+
+tibble(stage = c("Original dataset", "Eligible adults", "Defined HbA1c group",
+                 "Group and covariates available"),
+       n = c(nrow(nhanes_clean), nrow(adults), sum(!is.na(adults$group)),
+             nrow(contrast_data))) %>% knitr::kable()
+table(contrast_data$group)
+```
+
+# Feature screening
+Screening uses all eligible adults, without comparing HbA1c groups. We retain the original Part 3 criteria so that restructuring does not deliberately change the feature set.
+
+## Candidate features and exclusions
+Survey weights, comment/status codes, categorical results and fasting technical variables are excluded. Alternative measurements and selected components of derived measures are excluded to limit redundancy. HbA1c defines the contrast; glucose, insulin, nicotine markers, calculated osmolality, body measurements and sex hormones are excluded to define the scope of the study. These scope exclusions are choices, not statistical requirements.
+
+```{r candidates}
+mean_bp <- tibble(variable = c("mean_SBP", "mean_DBP", "mean_pulse"), label    = c("Systolic blood pressure", "Diastolic blood pressure", "Pulse"), file     = "BPXO_L")
+candidates <- codebook %>%
+  filter(component %in% c("Examination", "Laboratory"), variable %in% names(nhanes_clean)) %>%
+  select(variable, label, file) %>%
+  bind_rows(mean_bp) %>%
+  mutate(is_comment = str_detect(label, regex("comment|cmt|comt|status code", ignore_case = TRUE)))
+```
+
+## Limit of detection
+Laboratory comment codes were linked to the preceding retained measurement in the same file. The 114 proposed links were inspected in the previous version for plausible matching names. Code 1 is treated as below LOD; individual code definitions have not all been verified against CDC documentation. Missing LOD information remains missing, not zero.
+
+```{r lod}
+# Carry the most recent measurement forward within each file.
+lod_mapping <- candidates %>%
+  group_by(file) %>%
+  mutate(variable_measured = if_else(!is_comment, variable, NA_character_)) %>%
+  tidyr::fill(variable_measured, .direction = "down") %>%
+  ungroup() %>%
+  filter(is_comment, variable %in% codebook$variable[codebook$component == "Laboratory"]) %>%
+  mutate(pct_below_lod = sapply(variable, function(v) {
+    100 * mean(adults[[v]] == 1, na.rm = TRUE)
+  }))
+stopifnot(!anyNA(lod_mapping$variable_measured))
+below_lod <- lod_mapping %>%
+  group_by(variable = variable_measured) %>%
+  summarise(pct_below_lod = if (all(is.na(pct_below_lod))) NA_real_
+            else max(pct_below_lod, na.rm = TRUE), .groups = "drop")
+```
+
+## Data quality
+Exclude features with more than 20% missing values, more than 50% below LOD (where available), fewer than 10 distinct observed values or more than 90% of observations sharing one value. The thresholds are pragmatic and unchanged from the previous analysis. Each feature receives the first applicable exclusion reason.
+
+```{r filter}
+redundant_features <- c(paste0("BPXOSY", 1:3),paste0("BPXODI", 1:3),paste0("BPXOPLS", 1:3),
+  "LBXSCH",    # Alternative total cholesterol measurement
+  "LBDRF7SI",  # Alternative total red cell folate measurement
+  "URXUMA", "URXUCR")  # Components of the albumin/creatinine ratio
+
+excluded_features <- c(
+  "LBXGH",              # Defines the contrast
+  "LBXSGL", "LBXGLU",   # Glucose measurements
+  "LBXIN",              # Insulin
+  "LBXCOT", "LBXHCOT",  # Nicotine exposure markers
+  "LBXSOSSI")           # Calculated osmolality
+
+excluded_files <- c(
+  "BMX_L",  # Body measurements
+  "TST_L")  # Sex hormones
+
+# Percentage of observations sharing the most frequent value
+mode_share <- function(x) {
+  x <- x[!is.na(x)]
+  if (length(x) == 0) return(NA_real_)
+  100 * max(table(x)) / length(x)}
+
+# Screen candidate features
+screening <- candidates %>%
+  left_join(below_lod, by = "variable") %>%
+  mutate(is_numeric = sapply(variable, function(v) is.numeric(adults[[v]])), pct_missing = sapply(variable, function(v) 100 * mean(is.na(adults[[v]]))),
+    n_distinct = sapply(variable, function(v) n_distinct(adults[[v]], na.rm = TRUE)),
+    pct_one_value = sapply(variable, function(v) {
+      if (is.numeric(adults[[v]])) mode_share(adults[[v]]) else NA_real_}),
+    removed_because = case_when(
+      str_starts(variable, "WT") ~ "survey weight",
+      is_comment ~ "comment or status code",
+      !is_numeric ~ "categorical result",
+      file == "FASTQX_L" ~ "fasting time (technical)",
+      variable %in% redundant_features ~ "redundant measurement",
+      variable %in% excluded_features |
+        file %in% excluded_files ~ "excluded by study scope",
+      n_distinct < 10 ~ "fewer than 10 distinct values",
+      pct_missing > 20 ~ "more than 20 % missing",
+      pct_below_lod > 50 ~ "more than 50 % below the LOD",
+      pct_one_value > 90 ~ "more than 90 % one value"))
+
+# Order the exclusion criteria
+steps <- c("survey weight","comment or status code","categorical result","fasting time (technical)","redundant measurement", "excluded by study scope", "fewer than 10 distinct values", "more than 20 % missing", "more than 50 % below the LOD", "more than 90 % one value")
+
+screening <- screening %>% mutate(removed_because = factor(removed_because, levels = steps))
+
+# Retain features that meet all selection criteria
+features <- screening %>% filter(is.na(removed_because))
+
+# Summarize feature selection
+screening %>%
+  count(removed_because) %>%
+  mutate(removed_because =
+           replace_na(as.character(removed_because), "Selected for testing")) %>%
+  knitr::kable(
+    col.names = c("Removed because", "Features"),
+    caption = sprintf("%d candidate features, %d selected for testing",
+                      nrow(screening), nrow(features)))
+```
+
+**`r nrow(features)` features were selected for testing.** Missing LOD information does not trigger exclusion by itself.
+
+# Analysis-specific preprocessing
+Missing outcomes are handled separately for each model rather than excluding every participant with any missing feature. No outcome imputation is performed. We keep the original measurements unchanged and create a separate analysis dataset.
+
+## Covariates
+Cotinine is log-transformed as in Part 2. Sex is labelled for readability.
+
+```{r covariates}
+stopifnot(all(is.finite(contrast_data$LBXCOT) & contrast_data$LBXCOT > 0))
+analysis_data <- contrast_data %>%
+  mutate(log_cotinine = log(LBXCOT),
+         RIAGENDR = factor(RIAGENDR, levels = c("1", "2"),
+                          labels = c("Male", "Female")))
+stopifnot(!anyNA(analysis_data$RIAGENDR))
+feature_vars <- features$variable
+stopifnot(length(feature_vars) >= 20, !anyDuplicated(feature_vars))
+```
+
+## Outcome transformations and standardisation
+As in the previous version, non-negative outcomes with skewness > 1 are log-transformed; zero values receive an offset equal to half the smallest positive observation. Transformations use pooled contrast data, not separate group distributions. All outcomes are then standardized using the pooled mean and SD before fitting any models. Effect sizes are expressed in SD of the original or log-transformed outcome.
+
+```{r transform}
+transformation_info <- tibble(variable = feature_vars,
+                              transformation = "None", offset = 0)
+
+for (i in seq_along(feature_vars)) {
+  v <- feature_vars[i]
+  x <- analysis_data[[v]]
+  stopifnot(all(is.finite(x[!is.na(x)])))
+  if (skewness(x) > 1 && min(x, na.rm = TRUE) >= 0) {
+    offset <- if (min(x, na.rm = TRUE) == 0)
+      min(x[x > 0], na.rm = TRUE) / 2 else 0
+    x <- log(x + offset)
+    transformation_info$transformation[i] <- "Log"
+    transformation_info$offset[i] <- offset}
+  stopifnot(is.finite(sd(x, na.rm = TRUE)), sd(x, na.rm = TRUE) > 0)
+  analysis_data[[v]] <- as.numeric(scale(x))}
+transformation_info %>% count(transformation) %>% knitr::kable()
+```
+
+```{r distribution-check, fig.width=7, fig.height=4}
+# Illustrate preprocessing for CRP and magnesium, not selected by p-value.
+example_vars <- intersect(c("LBXHSCRP", "LBXMAGN"), feature_vars)
+raw_examples <- contrast_data %>% select(all_of(example_vars)) %>%
+  pivot_longer(everything(), names_to = "feature", values_to = "value") %>%
+  mutate(stage = "Before")
+prepared_examples <- analysis_data %>% select(all_of(example_vars)) %>%
+  pivot_longer(everything(), names_to = "feature", values_to = "value") %>%
+  mutate(stage = "After")
+bind_rows(raw_examples, prepared_examples) %>%
+  filter(!is.na(value)) %>%
+  ggplot(aes(value)) + geom_histogram(bins = 35) +
+  facet_wrap(~ feature + stage, scales = "free") +
+  labs(x = "Feature value", y = "Count")
+```
+
+# Descriptive analysis
+Unweighted summaries describe the observed contrast sample, not the US population.
+
+```{r descriptive}
+contrast_data %>% group_by(group) %>%
+  summarise(n = n(), `Mean age (years)` = round(mean(RIDAGEYR), 1),
+            `Men (%)` = round(100 * mean(RIAGENDR == "1"), 1),
+            `Median cotinine (ng/mL)` = signif(median(LBXCOT), 3),
+            `Mean BMI (kg/m2)` = round(mean(BMXBMI, na.rm = TRUE), 1),
+            .groups = "drop") %>% knitr::kable()
+```
+
+# Statistical analysis
+We fit ordinary linear regression for each standardized outcome, with normal HbA1c as the reference group. Unlike Part 2, this exploratory analysis does not incorporate NHANES survey weights, strata or clusters. Different laboratory measurements may require different weights. Conventional p-values and intervals may therefore be miscalibrated; this is a limitation, not a justification for ignoring the survey design in population inference.
+
+## Regression models
+The same model is repeated for each feature. Preprocessing is already complete, so the loop only fits models and extracts results.
+
+```{r models}
+models <- setNames(vector("list", length(feature_vars)), feature_vars)
+for (v in feature_vars) {
+  formula <- reformulate(c("group", "RIDAGEYR", "RIAGENDR", "log_cotinine"),
+                         response = v)
+  models[[v]] <- lm(formula, data = analysis_data, na.action = na.omit)}
+
+results <- bind_rows(lapply(feature_vars, function(v) {
+  broom::tidy(models[[v]], conf.int = TRUE) %>%
+    filter(term == "groupDiabetes range") %>%
+    transmute(variable = v, n = nobs(models[[v]]),
+              estimate, conf.low, conf.high, p.value)
+})) %>% left_join(transformation_info, by = "variable")
+stopifnot(nrow(results) == length(feature_vars),
+          all(is.finite(results$estimate)), all(is.finite(results$p.value)),
+          all(is.finite(results$conf.low)), all(is.finite(results$conf.high)))
+results %>% summarise(models = n(), min_n = min(n), max_n = max(n)) %>%
+  knitr::kable()
+```
+
+## Model diagnostics
+Residuals versus fitted values and normal Q-Q plots are inspected for three illustrative outcomes with different distributions. These plots can reveal nonlinearity, unequal residual variance and departures from normality. They do not validate all 90 models or assess survey dependence. Review the plots before finalizing the report; do not infer that assumptions hold merely because models run successfully.
+
+```{r diagnostics, fig.width=8, fig.height=4}
+diagnostic_vars <- intersect(c("URDACT", "LBXMAGN", "LBDHDD"), feature_vars)
+for (v in diagnostic_vars) {
+  old_par <- par(mfrow = c(1, 2))
+  plot(models[[v]], which = 1, sub.caption = v)
+  plot(models[[v]], which = 2, sub.caption = v)
+  par(old_par)}
+```
+
+# Multiple testing correction
+BH is the primary correction at FDR 5%. FDR is the expected proportion of false discoveries among rejected hypotheses, defined as zero when there are no rejections. BH requires valid p-values and appropriate dependence conditions. BY is considered separately as a sensitivity analysis.
+
+```{r correction}
+# Shorter feature names for tables and visualizations
+short_names <- c(URDACT = "Urine albumin/creatinine ratio",LBDHDD = "HDL cholesterol",LBXHSCRP = "CRP",LBXSATSI = "ALT",LBXSASSI = "AST",LBXSGTSI = "GGT",LBXSAPSI = "Alkaline phosphatase",LBXMCVSI = "MCV",LBXMCHSI = "MCH",LBXMC = "MCHC",LBXRDW = "RDW",LBXCH = "Butyrylcholinesterase concentration",LBXVIDMS = "Vitamin D (total)",LBXVD3MS = "Vitamin D3",LBXVE3MS = "Vitamin D3 epimer",mean_pulse = "Pulse",mean_SBP = "Systolic blood pressure",mean_DBP = "Diastolic blood pressure")
+results <- results %>%
+  left_join(select(features, variable, label), by = "variable") %>%
+  mutate(name = coalesce(unname(short_names[variable]),
+                         str_remove(label, ",? ?(refrigerated|refrig) serum") %>%
+                           str_remove("\\s*\\([^()]*\\)$")),
+         q_bh = p.adjust(p.value, method = "BH"),
+         significant = q_bh < 0.05) %>% arrange(p.value)
+tibble(`Features tested` = nrow(results),
+       `Significant (BH)` = sum(results$significant),
+       Higher = sum(results$significant & results$estimate > 0),
+       Lower = sum(results$significant & results$estimate < 0)) %>% knitr::kable()
+```
+
+# Visualization of results
+## Volcano plot
+Each point represents one feature. The horizontal line corresponds to BH-adjusted p = 0.05. The 15 significant features with the largest absolute adjusted differences are labelled.
+
+```{r volcano, fig.width=6.3, fig.height=4.5}
+# Classify features according to significance and direction
+volcano <- results %>%mutate(direction = case_when(!significant ~ "not significant",estimate > 0 ~ "higher",TRUE ~ "lower"))
+
+# Select significant features with the largest effect sizes
+label_features <- volcano %>%filter(significant) %>%slice_max(abs(estimate), n = 15, with_ties = FALSE)
+
+# Create volcano plot
+p_volcano <- ggplot(volcano,
+  aes(estimate, -log10(q_bh), colour = direction)) +
+  geom_vline(xintercept = 0, colour = lsabd$muted) +
+  geom_hline(yintercept = -log10(0.05),linetype = "dashed", colour = lsabd$muted) +
+  geom_point(size = 1.8) +
+  geom_text_repel(data = label_features,aes(label = name),size = 2.6,max.overlaps = 30,show.legend = FALSE,seed = 1,family = lsabd$font) +
+  scale_colour_direction(labels = c(higher = "Higher in diabetes range",lower = "Lower in diabetes range",`not significant` = "Not significant")) +
+  labs(x = "Adjusted difference (standard deviations)",y = expression(-log[10]~"(BH-adjusted p-value)"),colour = NULL,title = sprintf("%d of %d features are significant",sum(results$significant), nrow(results)),subtitle = "Adjusted for age, sex and log(cotinine)")
+
+save_figure(p_volcano, "fig_04_volcano_proposal_v2",width = 6.3, height = 4.5)
+p_volcano
+```
+
+## Top hits
+The 15 significant features with the largest absolute adjusted differences are shown below. Confidence intervals are conventional, unadjusted 95% intervals; significance is based on BH-adjusted p-values.
+
+```{r top-hits}
+results %>% filter(significant) %>%
+  slice_max(abs(estimate), n = 15, with_ties = FALSE) %>%
+  transmute(Feature = name, Transformation = transformation,
+            `Difference (SD)` = round(estimate, 2),
+            `95% CI` = sprintf("%.2f to %.2f", conf.low, conf.high),
+            `q (BH)` = formatC(q_bh, format = "e", digits = 1)) %>%
+  knitr::kable()
+```
+
+# Sensitivity analyses
+## Benjamini–Yekutieli correction
+BY is more conservative and accommodates general dependence between tests when the individual p-values are valid. It does not correct for invalid regression standard errors.
+
+```{r by}
+results$q_by <- p.adjust(results$p.value, method = "BY")
+tibble(BH = sum(results$significant), BY = sum(results$q_by < 0.05)) %>%
+  knitr::kable()
+```
+
+## Additional adjustment for BMI
+Compare models with and without BMI using the same BMI-complete participants for each feature. The outcome transformation and scaling are unchanged. This separates changes due to sample availability from changes due to additional adjustment, without implying a causal effect of BMI.
+
+```{r bmi}
+bmi_data <- analysis_data %>% filter(!is.na(BMXBMI))
+bmi_results <- vector("list", length(feature_vars))
+for (i in seq_along(feature_vars)) {
+  v <- feature_vars[i]
+  fit_matched <- lm(formula(models[[v]]), data = bmi_data, na.action = na.omit)
+  fit_bmi <- lm(update(formula(models[[v]]), . ~ . + BMXBMI),
+                data = bmi_data, na.action = na.omit)
+  stopifnot(identical(rownames(model.frame(fit_matched)),
+                      rownames(model.frame(fit_bmi))))
+  bmi_results[[i]] <- tibble(
+    variable = v, n_bmi = nobs(fit_bmi),
+    estimate_matched = coef(fit_matched)[["groupDiabetes range"]],
+    estimate_bmi = coef(fit_bmi)[["groupDiabetes range"]],
+    p_bmi = summary(fit_bmi)$coefficients["groupDiabetes range", 4])}
+bmi_results <- bind_rows(bmi_results) %>%
+  mutate(q_bmi = p.adjust(p_bmi, method = "BH"))
+stopifnot(all(is.finite(bmi_results$p_bmi)))
+results <- left_join(results, bmi_results, by = "variable")
+tibble(`BH main` = sum(results$significant),
+       `BH with BMI` = sum(results$q_bmi < 0.05),
+       `Significant in both` = sum(results$significant & results$q_bmi < 0.05)) %>%
+  knitr::kable()
+results %>% filter(significant) %>%
+  slice_max(abs(estimate), n = 15, with_ties = FALSE) %>%
+  transmute(Feature = name, `Main (SD)` = round(estimate, 2),
+            `Matched without BMI` = round(estimate_matched, 2),
+            `Matched with BMI` = round(estimate_bmi, 2),
+            `q (BMI)` = formatC(q_bmi, format = "e", digits = 1)) %>%
+  knitr::kable()
+save_table(results, "tab_04_results_proposal_v2")
+```
+
+# Interpretation and conclusion
+Of the `r nrow(results)` tested features, `r sum(results$significant)` were significant after BH correction, including `r sum(results$significant & results$estimate > 0)` higher and `r sum(results$significant & results$estimate < 0)` lower in the diabetes-range group. BY identified `r sum(results$q_by < 0.05)` significant features, and the BMI-adjusted models identified `r sum(results$q_bmi < 0.05)` after BH correction.
+
+## Biological interpretation
+The following interpretations are based on the findings of the previous version and should be checked against the regenerated tables before submission.
+
+- Higher urine albumin/creatinine ratio may reflect increased urinary albumin excretion and kidney dysfunction.
+- Lower HDL and higher triglycerides are consistent with dyslipidemia associated with impaired glycaemic control.
+- Higher CRP and white blood cell counts are consistent with systemic inflammation.
+- Lower magnesium may reflect altered magnesium homeostasis.
+- Differences in MCH and MCV are relevant because red blood cell properties may also influence HbA1c.
+- In the previous analysis, BMI adjustment attenuated several associations, particularly HDL, triglycerides and white blood cell count. The matched estimates above allow this to be checked again.
+
+## Limitations
+The cross-sectional design cannot establish causality. HbA1c categories are not confirmed clinical diagnoses. The unweighted models ignore survey design; their inferential results are exploratory and not nationally representative. Residual confounding, feature-specific missingness, LOD substitution and correlated outcomes may affect findings. Conventional confidence intervals are not multiplicity-adjusted. The illustrative diagnostics do not establish model validity for all features. FDR correction cannot repair invalid individual p-values.
+
+# Session information
+```{r session-info}
+sessionInfo()
+```
