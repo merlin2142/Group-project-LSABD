@@ -290,8 +290,7 @@ save_figure(p_volcano, "fig_04_volcano",width = 6.3, height = 4.5)
 p_volcano
 ```
 
-The largest differences:
-
+The 15 significant features with the largest absolute adjusted differences are shown below.
 ```{r top-hits}
 results %>%
   filter(significant) %>%
@@ -299,6 +298,8 @@ results %>%
   transmute(Feature = name,Transformation = transformation,`Difference (SD)` = round(estimate, 2),`95% CI` = sprintf("%.2f to %.2f", conf.low, conf.high),`q (BH)` = formatC(q_bh, format = "e", digits = 1),`Difference (BMI-complete sample)` = round(estimate_matched, 2),`Difference + BMI` = round(estimate_bmi, 2)) %>%
   knitr::kable()
 ```
+
+The 95% confidence intervals are not adjusted for multiple testing. Statistical significance was assessed using BH-adjusted p-values.
 
 # Interpretation
 ## Main findings
