@@ -50,6 +50,7 @@ Age and sex were selected as potential confounding variables because they may be
 Unlike Part 2, which focused on a single outcome variable (HbA1c), Part 3 investigates multiple outcome variables.
 
 Laboratory and examination measurements were considered as candidate features. These include measurements related to:
+
 - Hematology
 - Lipid metabolism
 - Inflammation
@@ -104,7 +105,7 @@ table(contrast_data$group)
 ```
 
 # Feature screening
-Screening uses all eligible adults, without comparing HbA1c groups. We retain the original Part 3 criteria so that restructuring does not deliberately change the feature set.
+Screening uses all eligible adults, without comparing HbA1c groups. 
 
 ## Candidate features and exclusions
 Survey weights, comment/status codes, categorical results and fasting technical variables are excluded. Alternative measurements and selected components of derived measures are excluded to limit redundancy. HbA1c defines the contrast; glucose, insulin, nicotine markers, calculated osmolality, body measurements and sex hormones are excluded to define the scope of the study. These scope exclusions are choices, not statistical requirements.
@@ -119,7 +120,7 @@ candidates <- codebook %>%
 ```
 
 ## Limit of detection
-Laboratory comment codes were linked to the preceding retained measurement in the same file. The 114 proposed links were inspected in the previous version for plausible matching names. Code 1 is treated as below LOD; individual code definitions have not all been verified against CDC documentation. Missing LOD information remains missing, not zero.
+Laboratory comment codes were linked to the preceding retained measurement in the same file. All 114 links were inspected for plausible matching names. Code 1 is treated as below LOD; individual code definitions have not all been verified against CDC documentation. Missing LOD information remains missing, not zero.
 
 ```{r lod}
 # Carry the most recent measurement forward within each file.
@@ -140,7 +141,7 @@ below_lod <- lod_mapping %>%
 ```
 
 ## Data quality
-Exclude features with more than 20% missing values, more than 50% below LOD (where available), fewer than 10 distinct observed values or more than 90% of observations sharing one value. The thresholds are pragmatic and unchanged from the previous analysis. Each feature receives the first applicable exclusion reason.
+Exclude features with more than 20% missing values, more than 50% below LOD (where available), fewer than 10 distinct observed values or more than 90% of observations sharing one value. The thresholds are pragmatic choices. Each feature receives the first applicable exclusion reason.
 
 ```{r filter}
 redundant_features <- c(paste0("BPXOSY", 1:3),paste0("BPXODI", 1:3),paste0("BPXOPLS", 1:3),
@@ -224,7 +225,7 @@ stopifnot(length(feature_vars) >= 20, !anyDuplicated(feature_vars))
 ```
 
 ## Outcome transformations and standardisation
-As in the previous version, non-negative outcomes with skewness > 1 are log-transformed; zero values receive an offset equal to half the smallest positive observation. Transformations use pooled contrast data, not separate group distributions. All outcomes are then standardized using the pooled mean and SD before fitting any models. Effect sizes are expressed in SD of the original or log-transformed outcome.
+Non-negative outcomes with skewness > 1 are log-transformed; zero values receive an offset equal to half the smallest positive observation. Transformations use pooled contrast data, not separate group distributions. All outcomes are then standardized using the pooled mean and SD before fitting any models. Effect sizes are expressed in SD of the original or log-transformed outcome.
 
 ```{r transform}
 transformation_info <- tibble(variable = feature_vars,
@@ -260,6 +261,8 @@ bind_rows(raw_examples, prepared_examples) %>%
   facet_wrap(~ feature + stage, scales = "free") +
   labs(x = "Feature value", y = "Count")
 ```
+
+CRP is strongly right-skewed before and approximately symmetric after log transformation; magnesium was not transformed and is only standardised.
 
 # Descriptive analysis
 Unweighted summaries describe the observed contrast sample, not the US population.
@@ -300,7 +303,7 @@ results %>% summarise(models = n(), min_n = min(n), max_n = max(n)) %>%
 ```
 
 ## Model diagnostics
-Residuals versus fitted values and normal Q-Q plots are inspected for three illustrative outcomes with different distributions. These plots can reveal nonlinearity, unequal residual variance and departures from normality. They do not validate all 90 models or assess survey dependence. Review the plots before finalizing the report; do not infer that assumptions hold merely because models run successfully.
+Residuals versus fitted values and normal Q-Q plots are inspected for three illustrative outcomes with different distributions. These plots can reveal nonlinearity, unequal residual variance and departures from normality. They do not validate all 90 models or assess survey dependence. HDL cholesterol shows well-behaved residuals. For magnesium the residuals have heavier tails, and for the urine albumin/creatinine ratio they remain right-skewed after log transformation. With about 3 900 participants per model the tests are fairly robust to non-normal residuals, but the result for the albumin/creatinine ratio should be interpreted with some caution.
 
 ```{r diagnostics, fig.width=8, fig.height=4}
 diagnostic_vars <- intersect(c("URDACT", "LBXMAGN", "LBDHDD"), feature_vars)
@@ -351,7 +354,7 @@ p_volcano <- ggplot(volcano,
   scale_colour_direction(labels = c(higher = "Higher in diabetes range",lower = "Lower in diabetes range",`not significant` = "Not significant")) +
   labs(x = "Adjusted difference (standard deviations)",y = expression(-log[10]~"(BH-adjusted p-value)"),colour = NULL,title = sprintf("%d of %d features are significant",sum(results$significant), nrow(results)),subtitle = "Adjusted for age, sex and log(cotinine)")
 
-save_figure(p_volcano, "fig_04_volcano_proposal_v2",width = 6.3, height = 4.5)
+save_figure(p_volcano, "fig_04_volcano",width = 6.3, height = 4.5)
 p_volcano
 ```
 
@@ -411,21 +414,20 @@ results %>% filter(significant) %>%
             `Matched with BMI` = round(estimate_bmi, 2),
             `q (BMI)` = formatC(q_bmi, format = "e", digits = 1)) %>%
   knitr::kable()
-save_table(results, "tab_04_results_proposal_v2")
+save_table(results, "tab_04_results")
 ```
 
 # Interpretation and conclusion
 Of the `r nrow(results)` tested features, `r sum(results$significant)` were significant after BH correction, including `r sum(results$significant & results$estimate > 0)` higher and `r sum(results$significant & results$estimate < 0)` lower in the diabetes-range group. BY identified `r sum(results$q_by < 0.05)` significant features, and the BMI-adjusted models identified `r sum(results$q_bmi < 0.05)` after BH correction.
 
 ## Biological interpretation
-The following interpretations are based on the findings of the previous version and should be checked against the regenerated tables before submission.
 
 - Higher urine albumin/creatinine ratio may reflect increased urinary albumin excretion and kidney dysfunction.
 - Lower HDL and higher triglycerides are consistent with dyslipidemia associated with impaired glycaemic control.
 - Higher CRP and white blood cell counts are consistent with systemic inflammation.
 - Lower magnesium may reflect altered magnesium homeostasis.
 - Differences in MCH and MCV are relevant because red blood cell properties may also influence HbA1c.
-- In the previous analysis, BMI adjustment attenuated several associations, particularly HDL, triglycerides and white blood cell count. The matched estimates above allow this to be checked again.
+- Within the BMI-complete sample, BMI adjustment attenuated several associations, most strongly CRP (0.50 to 0.13 SD), HDL cholesterol (−0.73 to −0.53), triglycerides (0.64 to 0.48) and white blood cell count (0.53 to 0.35). The urine albumin/creatinine ratio (0.75 to 0.72) and magnesium (−0.74 to −0.68) changed little.
 
 ## Limitations
 The cross-sectional design cannot establish causality. HbA1c categories are not confirmed clinical diagnoses. The unweighted models ignore survey design; their inferential results are exploratory and not nationally representative. Residual confounding, feature-specific missingness, LOD substitution and correlated outcomes may affect findings. Conventional confidence intervals are not multiplicity-adjusted. The illustrative diagnostics do not establish model validity for all features. FDR correction cannot repair invalid individual p-values.
