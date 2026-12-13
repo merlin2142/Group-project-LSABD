@@ -276,7 +276,7 @@ save_figure(p_missing_age, "fig_01_missing_age", width = 6.3, height = 4)
 p_missing_age
 ```
 
-Missingness is higher among younger participants, particularly young children, and is relatively similar across adult age groups. This may be explained by age-dependent eligibility for certain measurements and questionnaires. There is no clear justification for excluding participants aged 80 years or older based on missingness alone.
+Missingness is higher among younger participants, particularly young children, and is relatively similar across adult age groups. This may be explained by age-dependent eligibility for certain measurements and questionnaires. 
 
 ## Interpretation and implications for preprocessing
 Missingness is strongly associated with examination participation and age, suggesting that a substantial proportion of missing values is related to the NHANES study design.
