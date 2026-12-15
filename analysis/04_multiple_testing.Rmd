@@ -251,22 +251,27 @@ for (i in seq_along(feature_vars)) {
 transformation_info %>% count(transformation) %>% knitr::kable()
 ```
 
-```{r distribution-check, fig.width=7, fig.height=4}
+```{r distribution-check, fig.width=6.3, fig.height=4}
 # Illustrate preprocessing for CRP and magnesium, not selected by p-value.
 example_vars <- intersect(c("LBXHSCRP", "LBXMAGN"), feature_vars)
+example_labels <- c(LBXHSCRP = "CRP", LBXMAGN = "Magnesium")
 raw_examples <- contrast_data %>% select(all_of(example_vars)) %>%
   pivot_longer(everything(), names_to = "feature", values_to = "value") %>%
   mutate(stage = "Before")
 prepared_examples <- analysis_data %>% select(all_of(example_vars)) %>%
   pivot_longer(everything(), names_to = "feature", values_to = "value") %>%
   mutate(stage = "After")
-bind_rows(raw_examples, prepared_examples) %>%
+p_distributions <- bind_rows(raw_examples, prepared_examples) %>%
   filter(!is.na(value)) %>%
   mutate(stage = factor(stage, levels = c("Before", "After"))) %>%
   ggplot(aes(value)) +
-  geom_histogram(bins = 35) +
-  facet_wrap(~ feature + stage, scales = "free") +
+  geom_histogram(bins = 35, fill = lsabd$teal, colour = lsabd$bg) +
+  facet_wrap(~ feature + stage, scales = "free",
+             labeller = labeller(feature = example_labels)) +
   labs(x = "Feature value", y = "Count")
+
+save_figure(p_distributions, "fig_04_distributions", width = 6.3, height = 4)
+p_distributions
 ```
 
 CRP is strongly right-skewed before preprocessing and becomes approximately symmetric after log transformation and standardization. Magnesium is only standardized, preserving the original shape of its distribution. These examples illustrate the effects of the two preprocessing steps.
@@ -372,7 +377,7 @@ p_volcano <- ggplot(volcano,
   geom_point(size = 1.8) +
   geom_text_repel(data = label_features,aes(label = name),size = 2.6,max.overlaps = 30,show.legend = FALSE,seed = 1,family = lsabd$font) +
   scale_colour_direction(labels = c(higher = "Higher in diabetes range",lower = "Lower in diabetes range",`not significant` = "Not significant")) +
-  labs(x = "Adjusted difference (standard deviations)",y = expression(-log[10]~"(BH-adjusted p-value)"),colour = NULL,title = sprintf("%d of %d features are significant",sum(results$significant), nrow(results)),subtitle = "Adjusted for age, sex and log(cotinine)")
+  labs(x = "Adjusted difference (standard deviations)",y = "-log10 (BH-adjusted p-value)",colour = NULL,title = sprintf("%d of %d features are significant",sum(results$significant), nrow(results)),subtitle = "Adjusted for age, sex and log(cotinine)")
 
 save_figure(p_volcano, "fig_04_volcano",width = 6.3, height = 4.5)
 p_volcano
