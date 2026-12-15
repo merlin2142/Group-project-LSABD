@@ -96,10 +96,12 @@ study_population <- nhanes_clean %>%
     RIDSTATR == "2",
     is.na(RIDEXPRG) | RIDEXPRG != "1")
 
+n_study <- nrow(study_population)
+
 tibble(
   original_population = nrow(nhanes_clean),
-  study_population = nrow(study_population),
-  excluded = nrow(nhanes_clean) - nrow(study_population))
+  study_population = n_study,
+  excluded = nrow(nhanes_clean) - n_study)
 ```
 
 ## Availability of selected variables
